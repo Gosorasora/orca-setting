@@ -77,7 +77,7 @@ export function defaultConfigDirs(): string[] {
 
 const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
 
-function run(cmd: string, args: string[], opts: { cwd?: string; timeout?: number } = {}): Promise<{ stdout: string; stderr: string }> {
+function run(cmd: string, args: string[], opts: { cwd?: string; timeout?: number; env?: Record<string, string | undefined> } = {}): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) =>
     execFile(cmd, args, { ...opts, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => (err ? reject(Object.assign(err, { stdout, stderr })) : resolve({ stdout, stderr })))
   )
@@ -135,16 +135,18 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
     if (!hookPath) throw new Error('훅 경로 없음: Claude Code 세션에서 메시지를 한 번 보내 주세요')
     const { root } = await focused(orca)
+    if (!root) throw new Error('워크스페이스를 먼저 여세요')
     verifying = true
     const finish = (output: string) => {
-      const verdict = (/^VERDICT: (PASS|REVISE)/.exec(output.split('\n', 1)[0]) ?? [])[1] as VerifyResult['verdict'] | undefined
+      const verdict = (/VERDICT: (PASS|REVISE)/.exec(output.split('\n', 1)[0]) ?? [])[1] as VerifyResult['verdict'] | undefined
       const result: VerifyResult = { output, verdict: verdict ?? null, at: Date.now() }
       verifying = false
       void orca.storage.set('lastVerify', result).catch(() => undefined)
       orca.panels.post('verify.done', result)
     }
     const args = [hookPath, 'verify', ...(request?.trim() ? [request.trim()] : [])]
-    run('node', args, { cwd: root ?? undefined, timeout: 600000 }).then(
+    // Orca 워커의 execPath가 Electron일 수 있어 Node 모드로 강제(진짜 node면 무시됨)
+    run(process.execPath, args, { cwd: root, timeout: 600000, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } }).then(
       ({ stdout }) => finish(stdout),
       (e: Error) => finish(`error: ${e.message}`)
     )
