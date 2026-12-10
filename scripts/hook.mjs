@@ -1,0 +1,226 @@
+#!/usr/bin/env node
+// 페어 모드 훅. Claude Code가 `node hook.mjs prompt|stop`으로 부른다(stdin = 훅 입력 JSON).
+// 설정은 Orca 「페어 모드」 패널이 settings.json에 쓴다(워크스페이스 경로별, 없으면 default).
+//   prompt: 페어 모드면 「오케스트레이터 — 구현은 위임」 지시를 붙인다.
+//   stop:   페어 + 자동 검증이면, 프롬프트 제출 시점과 Git 상태가 달라졌을 때 읽기 전용 검증기를 돌려
+//           지적이 있으면 1회 회송(decision:block). 검증기 자식 프로세스는 PAIR_MODE_VERIFIER로 재귀 차단.
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+// 설정·상태는 플러그인 폴더 밖 고정 위치에 둔다(플러그인 업데이트에도 유지). 테스트는 PAIR_MODE_HOME으로 바꾼다.
+const DATA_DIR = process.env.PAIR_MODE_HOME || join(homedir(), '.claude', 'pair-mode')
+export const SETTINGS_FILE = join(DATA_DIR, 'settings.json')
+const STATE_DIR = join(DATA_DIR, 'state')
+export const hookPathFile = () => join(DATA_DIR, 'hook-path')
+const MAX_DIFF = 150_000
+const MAX_CONTEXT = 4_000
+
+export const DEFAULTS = {
+  mode: 'solo', // pair | solo
+  implementer: { agent: 'claude', model: 'claude-sonnet-5-5' },
+  implementEffort: 'medium', // low | medium | high | max
+  autoVerify: false,
+  verifier: { agent: 'claude', model: 'claude-sonnet-5-5' },
+  effort: 'medium', // low | medium | high | max
+  allowTests: false,
+  recipient: 'agent' // agent = 메인 에이전트에 회송 | user = 사용자에게만 표시
+}
+
+const sh = (cmd, args, opts = {}) =>
+  execFileSync(cmd, args, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'], maxBuffer: 64 << 20, ...opts })
+
+export function loadSettings(root, file = SETTINGS_FILE) {
+  let all = {}
+  try { all = JSON.parse(readFileSync(file, 'utf8')) } catch {}
+  return { ...DEFAULTS, ...(all.default || {}), ...((all.workspaces || {})[root] || {}) }
+}
+
+function gitRoot(cwd) {
+  try { return sh('git', ['-C', cwd, 'rev-parse', '--show-toplevel']).trim() } catch { return null }
+}
+
+function snapshot(root) {
+  const status = sh('git', ['-C', root, 'status', '--short'])
+  const diff = sh('git', ['-C', root, 'diff', 'HEAD', '--no-color'])
+  return `${status}\n${diff}`
+}
+
+export function lastAssistantText(path) {
+  try {
+    const lines = readFileSync(path, 'utf8').split('\n')
+    for (let i = lines.length - 1; i >= 0; i--) {
+      let entry
+      try { entry = JSON.parse(lines[i]) } catch { continue }
+      if (entry?.type !== 'assistant') continue
+      return entry.message.content
+        .filter(block => block?.type === 'text' && typeof block.text === 'string')
+        .map(block => block.text)
+        .join('\n')
+        .slice(0, MAX_CONTEXT)
+    }
+  } catch {}
+  return ''
+}
+
+const claudeAlias = (model) => (/opus/.test(model) ? 'opus' : /haiku/.test(model) ? 'haiku' : /fable/.test(model) ? 'fable' : 'sonnet')
+
+export function promptContext(s) {
+  if (s.mode !== 'pair') return null
+  const { agent, model } = s.implementer
+  const how =
+    agent === 'codex'
+      ? `Bash로 \`codex exec -m ${model} -s workspace-write -c model_reasoning_effort="${s.implementEffort}" -C <작업 폴더> "<구현 지시>" </dev/null\`를 돌려(입력을 닫지 않으면 백그라운드에서 멈춤) Codex에게 맡긴다.`
+      : `Agent 도구(subagent_type executor, model "${claudeAlias(model)}", effort "${s.implementEffort}")에게 맡긴다.`
+  return [
+    `[페어 모드] 너는 오케스트레이터다. 조사·설계·판단·검토는 직접 하고, 코드 구현(파일 편집)은 직접 하지 말고 구현 담당(${agent} · ${model} · ${s.implementEffort})에게 위임한다.`,
+    `위임 방법: ${how} 지시에는 목표·대상 파일·완료 조건을 담고, 결과 diff는 직접 읽어 확인한다.`,
+    `한 줄 수정 같은 사소한 편집은 직접 해도 된다.`
+  ].join('\n')
+}
+
+function verifierPrompt(s, request, result, status, diff) {
+  return [
+    '너는 코드 검증기다. 원래 요청과 구현 결과를 바탕으로 Git 변경 사항을 검증하라. 파일을 수정하지 마라.',
+    s.allowTests ? '필요하면 관련 테스트를 실행해도 된다(파일 수정·커밋·배포 금지).' : '테스트·빌드 명령은 실행하지 마라.',
+    '첫 줄에는 반드시 `VERDICT: PASS` 또는 `VERDICT: REVISE`를 출력하라.',
+    '실제 버그·동작 깨짐·치명적 오류·보안 위반이 있을 때만 REVISE를 선택하라. 사소한 스타일 문제나 개선 제안은 PASS로 처리하라.',
+    '핵심 근거만 `path:line: 문제. 고칠 방법.` 형식으로 한 줄씩 한국어로 작성하라.',
+    '',
+    '원래 요청:',
+    request,
+    '',
+    '구현 결과:',
+    result,
+    '',
+    'git status --short:',
+    status,
+    '',
+    '```diff',
+    diff.length > MAX_DIFF ? `${diff.slice(0, MAX_DIFF)}\n... (잘림)` : diff,
+    '```'
+  ].join('\n')
+}
+
+// 검증기 명령. codex는 allowTests와 무관하게 항상 읽기 전용.
+export function verifierCommand(s) {
+  if (s.verifier.agent === 'codex') {
+    return ['codex', ['exec', '-m', s.verifier.model, '-s', 'read-only',
+      '-c', `model_reasoning_effort="${s.effort}"`, '--skip-git-repo-check', '-']]
+  }
+  const args = ['-p', '--model', s.verifier.model, '--effort', s.effort,
+    '--permission-mode', 'dontAsk', '--disallowedTools', 'Write,Edit,NotebookEdit',
+    '--allowedTools', 'Read', 'Glob', 'Grep', 'Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git show:*)']
+  if (s.allowTests) args.push('Bash(npm test:*)', 'Bash(npm run test:*)', 'Bash(npx jest:*)', 'Bash(npx tsc:*)', 'Bash(pytest:*)')
+  return ['claude', args]
+}
+
+function runVerifier(s, root, prompt) {
+  const env = { ...process.env, PAIR_MODE_VERIFIER: '1' }
+  const [cmd, args] = verifierCommand(s)
+  return sh(cmd, args, { cwd: root, env, input: prompt, timeout: 540_000 })
+}
+
+// 검증기가 규칙 문구를 먼저 따라 쓰는 경우가 있어 마지막 VERDICT를 채택한다.
+export function verdictOf(text) {
+  const all = [...text.matchAll(/VERDICT:\s*(PASS|REVISE)/gi)]
+  return all.length ? all.at(-1)[1].toUpperCase() : null
+}
+
+// Git short status는 빈 줄 없이 출력된다. 그 다음 빈 줄부터 diff가 시작된다.
+function splitSnapshot(current) {
+  const separator = current.search(/^$/m)
+  return { status: current.slice(0, separator), diff: current.slice(separator + 1) }
+}
+
+async function verifyManual() {
+  const root = gitRoot(process.cwd())
+  if (!root) return console.log('검증 불가: git 저장소가 아님')
+  const s = loadSettings(root)
+  const current = snapshot(root)
+  if (!current.trim()) return console.log('변경 없음: 검증할 diff가 없습니다.')
+  const request = process.argv.slice(3).join(' ').trim() || '(요청 미제공 — diff만 보고 판단)'
+  const { status, diff } = splitSnapshot(current)
+  let report
+  try { report = runVerifier(s, root, verifierPrompt(s, request, '(수동 검증 — 메인 보고 없음)', status, diff)) } catch (e) {
+    return console.log(`자동 검증 실패: ${String(e.message || e).slice(0, 300)}`)
+  }
+  const text = report.trim()
+  console.log(`[수동 검증 · ${s.verifier.agent} · ${s.verifier.model}] VERDICT: ${verdictOf(text) ?? '형식 이상'}\n\n${text.replace(/^.*VERDICT:\s*(?:PASS|REVISE).*\n?/gim, '').trim()}`)
+}
+
+export function stopResult(s, report) {
+  const text = report.trim()
+  const who = `${s.verifier.agent} · ${s.verifier.model}`
+  const verdict = verdictOf(text)
+  if (!verdict) return { systemMessage: `자동 검증 결과 형식 이상: ${text.slice(0, 500)}` }
+  if (verdict === 'PASS') return { systemMessage: `자동 검증 통과 (${who})` }
+  const findings = text.replace(/^.*VERDICT:\s*(?:PASS|REVISE).*\n?/gim, '').trim()
+  const body = `[자동 검증 · ${who}] 지적 사항:\n${findings}`
+  if (s.recipient === 'user') return { systemMessage: body }
+  return { decision: 'block', reason: `${body}\n\n실제 문제면 고치고, 아니면 왜 아닌지 짧게 답하라. (자동 회송은 이번 1회뿐)` }
+}
+
+// /verify 같은 명령이 훅 위치를 알 수 있게, 실행 중인 hook.mjs의 절대 경로를 기록한다.
+function registerHookPath() {
+  try {
+    const file = hookPathFile()
+    const me = fileURLToPath(import.meta.url)
+    let cur = ''
+    try { cur = readFileSync(file, 'utf8') } catch {}
+    if (cur === me) return
+    mkdirSync(DATA_DIR, { recursive: true })
+    writeFileSync(file, me)
+  } catch {}
+}
+
+async function main() {
+  registerHookPath()
+  if (process.env.PAIR_MODE_VERIFIER) return
+  const kind = process.argv[2]
+  if (kind === 'verify') return verifyManual() // stdin 읽지 않음, state 미기록
+  let input = {}
+  try { input = JSON.parse(readFileSync(0, 'utf8') || '{}') } catch {}
+  const root = gitRoot(input.cwd || process.cwd())
+  const s = loadSettings(root)
+  const stateFile = join(STATE_DIR, `${input.session_id || 'nosession'}.json`)
+
+  if (kind === 'prompt') {
+    const ctx = promptContext(s)
+    if (ctx) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: ctx } }))
+    if (s.mode === 'pair' && s.autoVerify && root) {
+      const start = createHash('sha1').update(snapshot(root)).digest('hex')
+      const prompt = typeof input.prompt === 'string' ? input.prompt.slice(0, MAX_CONTEXT) : ''
+      mkdirSync(STATE_DIR, { recursive: true })
+      writeFileSync(stateFile, JSON.stringify({ start, prompt, at: Date.now() }))
+    }
+    return
+  }
+  if (kind !== 'stop' || s.mode !== 'pair' || !s.autoVerify || !root) return
+  if (input.stop_hook_active) return // 회송받은 턴: 1회 제한
+
+  const current = snapshot(root)
+  const start = createHash('sha1').update(current).digest('hex')
+  let state
+  try { state = JSON.parse(readFileSync(stateFile, 'utf8')) } catch {}
+  if (state?.start === start || (!state?.start && !current.trim())) return
+
+  const { status, diff } = splitSnapshot(current)
+  const request = state?.prompt ?? ''
+  const result = (input.last_assistant_message || lastAssistantText(input.transcript_path)).slice(0, MAX_CONTEXT)
+  const prompt = verifierPrompt(s, request, result, status, diff)
+  mkdirSync(STATE_DIR, { recursive: true })
+  writeFileSync(stateFile, JSON.stringify({ start, prompt: request, at: Date.now() }))
+
+  let report
+  try { report = runVerifier(s, root, prompt) } catch (e) {
+    process.stdout.write(JSON.stringify({ systemMessage: `자동 검증 실패: ${String(e.message || e).slice(0, 300)}` }))
+    return
+  }
+  process.stdout.write(JSON.stringify(stopResult(s, report)))
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main()

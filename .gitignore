@@ -1,0 +1,4 @@
+node_modules/
+.orca/
+state/
+.DS_Store
