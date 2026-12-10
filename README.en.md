@@ -46,7 +46,6 @@ sequenceDiagram
 
 ## Install
 
-> The repo is private: you must be signed in (`gh auth login` or a git credential) with a GitHub account that was invited.
 
 **(a) Orca panel**
 

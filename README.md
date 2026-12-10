@@ -46,7 +46,6 @@ sequenceDiagram
 
 ## 설치
 
-> 비공개 레포라 초대받은 GitHub 계정으로 로그인돼 있어야 받을 수 있습니다(`gh auth login` 또는 git credential).
 
 **(a) Orca 패널**
 
