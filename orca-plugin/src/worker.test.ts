@@ -128,6 +128,31 @@ test('skill.run sends "/name args" through the CLI; rejects bad name', async () 
   await worker.deactivate()
 })
 
+test('chats.list appends terminals; skill.run to term: id uses terminal.sendText', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cli-'))
+  const bin = join(dir, 'orca')
+  writeFileSync(bin, `#!/bin/sh\necho '{"agents":[{"agent":"claude","id":"${ID1}","title":"A","state":"idle"}]}'\n`, { mode: 0o755 })
+  process.env.ORCA_CLI_COMMAND = bin
+  const host = mockHost({
+    capabilities: ['workspace:read', 'terminal:send'],
+    results: { ...wsResults, 'terminal.list': { terminals: [{ id: 'h1', title: 'notion' }, { id: 'abcdef123456' }], truncated: false }, 'terminal.sendText': { accepted: true } }
+  })
+  const worker = await mountWorker(main, { host })
+  const { chats } = await worker.request('chats.list')
+  assert.deepEqual(chats.map((c) => [c.orcaSessionId, c.title, c.state]), [
+    [ID1, 'A', 'idle'],
+    ['term:h1', '터미널 · notion', 'terminal'],
+    ['term:abcdef123456', '터미널 · abcdef12', 'terminal']
+  ])
+  const r = await worker.request('skill.run', { orcaSessionId: 'term:h1', name: 'pl:verify', args: 'a b' })
+  assert.deepEqual(r, { accepted: true, detail: '' })
+  const c = host.calls.filter((x) => x.method === 'terminal.sendText')
+  assert.deepEqual(c[0].params, { terminalId: 'h1', text: '/pl:verify a b', enter: true })
+  await assert.rejects(worker.request('chats.send', { orcaSessionId: 'term:x; rm', text: 'hi' }))
+  delete process.env.ORCA_CLI_COMMAND
+  await worker.deactivate()
+})
+
 test('skill origin rules 1-6 and override file', async () => {
   const home = mkdtempSync(join(tmpdir(), 'home-'))
   const t = isolate()

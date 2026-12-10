@@ -50,6 +50,7 @@ async function focused(orca: OrcaWorkerApi): Promise<{ root: string | null; name
 }
 
 const ID_RE = /^[0-9a-f-]{36}$/i
+const TERM_RE = /^term:\S+$/ // host API로만 전달(셸 아님) — 한글 경로가 든 pty id도 허용
 
 /** sessionId의 대화 기록(projects/<아무거나>/<id>.jsonl)이 있는 첫 Claude 설정 폴더. */
 export function findConfigDir(sessionId: string, candidates: string[]): string | null {
@@ -297,18 +298,29 @@ export default function activate(orca: OrcaWorkerApi): void {
     const parsed = JSON.parse(stdout) as { result?: { agents?: Record<string, unknown>[] }; agents?: Record<string, unknown>[] }
     const rows = parsed.result?.agents ?? parsed.agents ?? []
     const rank = (c: ChatRow) => (CHAT_ORDER.includes(c.state) ? 0 : 1)
-    return {
-      chats: rows
-        .filter((a) => a.agent === 'claude')
-        .map((a) => ({ orcaSessionId: String(a.orcaSessionId ?? a.id), title: String(a.title ?? '채팅'), state: String(a.state ?? '') }))
-        .sort((a, b) => rank(a) - rank(b))
+    const chats = rows
+      .filter((a) => a.agent === 'claude')
+      .map((a) => ({ orcaSessionId: String(a.orcaSessionId ?? a.id), title: String(a.title ?? '채팅'), state: String(a.state ?? '') }))
+      .sort((a, b) => rank(a) - rank(b))
+    // Orca에 보고하지 않은 터미널 TUI는 agent list에 없다 → 터미널 목록을 뒤에 덧붙인다.
+    try {
+      const { terminals } = await orca.host.call('terminal.list', { workspaceId: await workspaceId() })
+      for (const t of terminals) chats.push({ orcaSessionId: `term:${t.id}`, title: `터미널 · ${t.title || t.id.slice(0, 8)}`, state: 'terminal' })
+    } catch {
+      // terminal.list 실패 시 agent 행만
     }
+    return { chats }
   })
 
   const send = async (orcaSessionId: string, text: string): Promise<{ accepted: boolean; detail: string }> => {
-    if (!ID_RE.test(orcaSessionId)) throw new Error('채팅 ID 형식이 올바르지 않음')
+    const term = orcaSessionId.startsWith('term:')
+    if (term ? !TERM_RE.test(orcaSessionId) : !ID_RE.test(orcaSessionId)) throw new Error('채팅 ID 형식이 올바르지 않음')
     if (!text || text.length > 2000 || /[\r\n]/.test(text)) throw new Error('메시지는 2000자 이하 한 줄이어야 함')
     try {
+      if (term) {
+        const { accepted } = await orca.host.call('terminal.sendText', { terminalId: orcaSessionId.slice(5), text, enter: true })
+        return { accepted, detail: '' }
+      }
       const { stdout } = await run(cli(), ['agent', 'send', orcaSessionId, text, '--json'])
       return { accepted: true, detail: stdout.trim().slice(0, 500) }
     } catch (e) {
