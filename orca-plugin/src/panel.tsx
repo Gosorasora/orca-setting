@@ -1,4 +1,4 @@
-// 「자동 검증 설정」 패널: 포커스된 워크스페이스의 페어 모드 설정을 고른다.
+// 「에이전트 설정」 패널: 포커스된 워크스페이스의 페어 모드 설정을 고른다.
 import { atom, Box, Button, Callout, Collapsible, env, Field, Image, Input, on, plugin, RadioGroup, read, Row, Select, Separator, set, Stack, Switch, Text, type PanelContext } from 'orca'
 import type { Agent, PairSettings, PairState, ChatRow, SessionRow, SkillOrigin, SkillRow } from './protocol'
 

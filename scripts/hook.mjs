@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 페어 모드 훅. Claude Code가 `node hook.mjs prompt|stop`으로 부른다(stdin = 훅 입력 JSON).
-// 설정은 Orca 「페어 모드」 패널이 settings.json에 쓴다(워크스페이스 경로별, 없으면 default).
+// 설정은 Orca 「에이전트 설정」 패널이 settings.json에 쓴다(워크스페이스 경로별, 없으면 default).
 //   prompt: 페어 모드면 「오케스트레이터 — 구현은 위임」 지시를 붙인다.
 //   stop:   페어 + 자동 검증이면, 프롬프트 제출 시점과 Git 상태가 달라졌을 때 읽기 전용 검증기를 돌려
 //           지적이 있으면 1회 회송(decision:block). 검증기 자식 프로세스는 PAIR_MODE_VERIFIER로 재귀 차단.

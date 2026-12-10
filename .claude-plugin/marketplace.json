@@ -1,1 +1,1 @@
-{"name":"gosorasora-pair-mode","owner":{"name":"Gosorasora"},"plugins":[{"name":"pair-mode","source":"./","description":"페어 모드: 구현 위임 + 자동 검증 훅, /verify, /fork-session"}]}
+{"name":"orca-setting","owner":{"name":"Gosorasora"},"plugins":[{"name":"pair-mode","source":"./","description":"페어 모드: 구현 위임 + 자동 검증 훅, /verify, /fork-session"}]}
