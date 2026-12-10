@@ -148,9 +148,10 @@ function Skills() {
       {sel ? <Text muted size="xs">{`${desc.length > 200 ? `${desc.slice(0, 200)}…` : desc} (${sel.source})`}</Text> : null}
       {sel?.origin === 'downloaded' ? <Text muted size="xs">{`출처: ${sel.from}`}</Text> : null}
       {sel ? <Switch label="내가 만든 스킬" checked={sel.origin === 'mine'} onChange={(v) => setOrigin(sel.name, v ? 'mine' : 'downloaded')} /> : null}
-      <Field label="인자 (선택)">
-        <Input label="인자 (선택)" labelHidden value={read(skillArgs)} onChange={(v) => set(skillArgs, v)} />
+      <Field label="추가 지시 (선택)">
+        <Input label="추가 지시 (선택)" labelHidden value={read(skillArgs)} onChange={(v) => set(skillArgs, v)} />
       </Field>
+      <Text muted size="xs">스킬 이름 뒤에 붙여 보낼 말입니다. 예: 「오늘 것만」을 적으면 /이름 오늘 것만 으로 보냅니다. 비워 두면 이름만 보냅니다.</Text>
       <Select
         label="보낼 세션"
         value={read(chatId)}
