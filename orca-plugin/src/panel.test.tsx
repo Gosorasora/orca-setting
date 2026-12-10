@@ -20,20 +20,15 @@ test('pair mode shows implementer effort and saves it', async () => {
 })
 
 const base = { root: '/repo/ws', name: 'ws', settings: DEFAULTS }
-const toolRequests = (verdict: 'PASS' | 'REVISE' | null) => ({
-  'pair.get': () => base,
-  'sessions.list': () => ({ sessions: [{ sessionId: 's1', title: '첫 세션', updatedAt: 1, running: true }] }),
-  'verify.last': () => (verdict ? { output: `VERDICT: ${verdict}\n- 문제`, verdict, at: 1 } : null),
-  'chats.list': () => ({ chats: [{ orcaSessionId: 'c1', title: '메인', state: 'done' }] })
-})
-
-test('세션 도구 section renders; send button only on REVISE', async () => {
-  for (const [verdict, shown] of [['REVISE', true], ['PASS', false], [null, false]] as const) {
-    const view = await mount(panel, { host: mockHost({ requests: toolRequests(verdict) }) })
-    assert.ok(view.find({ label: '갈라칠 세션' }), '세션 선택 drawn')
-    assert.ok(view.find({ text: '지금 검증' }), '검증 버튼 drawn')
-    assert.equal(!!view.find({ text: '메인에게 수정 지시 보내기' }), shown, `verdict=${verdict}`)
-    assert.deepEqual(view.errors, [])
-    await view.unmount()
+test('세션 분할 section renders with new labels', async () => {
+  const requests = {
+    'pair.get': () => base,
+    'sessions.list': () => ({ sessions: [{ sessionId: 's1', title: '첫 세션', updatedAt: 1, running: true }] })
   }
+  const view = await mount(panel, { host: mockHost({ requests }) })
+  assert.ok(view.find({ label: '현재 세션' }), '세션 선택 drawn')
+  assert.ok(view.find({ text: '세션 분할하기' }), '분할 버튼 drawn')
+  assert.ok(view.find({ text: '대화를 복사한 새 세션을 엽니다.' }), '설명 drawn')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
 })

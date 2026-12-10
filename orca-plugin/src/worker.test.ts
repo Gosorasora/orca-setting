@@ -75,9 +75,3 @@ test('session.fork builds the command; refuses bad id and missing transcript', a
   delete process.env.PAIR_MODE_CONFIG_DIRS
   await worker.deactivate()
 })
-
-test('chats.send refuses a bad id without running anything', async () => {
-  const worker = await mountWorker(main, { host: mockHost({ capabilities: ['workspace:read'], results: wsResults }) })
-  await assert.rejects(worker.request('chats.send', { orcaSessionId: 'nope', text: 'x' }))
-  await worker.deactivate()
-})

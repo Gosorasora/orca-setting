@@ -6,7 +6,7 @@ Claude Code용 **페어 모드** 플러그인과 Orca 설정 패널.
 - 자동 검증: 턴이 끝났을 때 변경(diff)이 있으면 읽기 전용 검증기가 `VERDICT: PASS` / `VERDICT: REVISE`를 내고, REVISE면 메인에게 1회만 회송합니다.
 - `/verify`: 지금 git diff를 수동으로 검증합니다.
 - `/fork-session`: 지금 대화를 복사한 새 세션을 엽니다(원래 세션은 그대로).
-- Orca 패널: 워크스페이스별로 모드·모델·검증 옵션을 고르는 사이드바.
+- Orca 패널: 워크스페이스별로 모드·모델·검증 옵션을 고르고, 현재 세션을 복사한 새 세션으로 분할하는 사이드바. 수동 검증은 패널이 아니라 `/verify`로 합니다.
 
 ## 요구 사항
 
@@ -36,6 +36,8 @@ orca plugin install <경로-또는-git-주소>/orca-plugin
 
 - 신뢰 워커 실행(trusted-worker): 설정 파일(`~/.claude/pair-mode/settings.json`)을 읽고 쓰기 위해
 - `workspace:read`: 현재 워크스페이스 경로를 알기 위해
+- `history:read`: 세션 분할할 세션 목록을 보여 주기 위해
+- `terminal:send`: 분할한 세션을 새 터미널 탭으로 열기 위해
 
 ## 설정
 
