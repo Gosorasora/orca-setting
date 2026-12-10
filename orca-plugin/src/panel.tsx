@@ -1,6 +1,6 @@
 // 「자동 검증 설정」 패널: 포커스된 워크스페이스의 페어 모드 설정을 고른다.
-import { atom, Box, Callout, env, Field, Image, on, plugin, RadioGroup, read, Row, Select, Separator, set, Stack, Switch, Text, type PanelContext } from 'orca'
-import type { Agent, PairSettings, PairState } from './protocol'
+import { atom, Badge, Box, Button, Callout, CodeView, Collapsible, env, Field, Image, Input, on, plugin, RadioGroup, read, Row, Select, Separator, set, Spinner, Stack, Switch, Text, type PanelContext } from 'orca'
+import type { Agent, ChatRow, PairSettings, PairState, SessionRow, VerifyResult } from './protocol'
 
 const MODELS: Record<Agent, { value: string; label: string }[]> = {
   // ponytail: 고정 목록. 새 모델이 나오면 `orca agent models --agent <id>` 보고 추가.
@@ -32,6 +32,107 @@ const AGENTS = [
 
 const state = atom<PairState | null>(null)
 const error = atom<string | null>(null)
+
+const sessions = atom<SessionRow[]>([])
+const sessionId = atom('')
+const forked = atom<string | null>(null)
+const request = atom('')
+const verifying = atom(false)
+const last = atom<VerifyResult | null>(null)
+const chats = atom<ChatRow[]>([])
+const chatId = atom('')
+const sent = atom<string | null>(null)
+const toolErr = atom<string | null>(null)
+
+const guard = async (fn: () => Promise<void>) => {
+  try {
+    set(toolErr, null)
+    await fn()
+  } catch (e) {
+    set(toolErr, String(e))
+  }
+}
+
+async function refreshTools(): Promise<void> {
+  await guard(async () => {
+    const { sessions: rows } = await plugin.request('sessions.list')
+    set(sessions, rows)
+    if (!rows.some((r) => r.sessionId === read(sessionId))) set(sessionId, rows[0]?.sessionId ?? '')
+    set(last, await plugin.request('verify.last'))
+    const { chats: cs } = await plugin.request('chats.list')
+    set(chats, cs)
+    if (!cs.some((c) => c.orcaSessionId === read(chatId))) set(chatId, cs[0]?.orcaSessionId ?? '')
+  })
+}
+
+const fork = () =>
+  guard(async () => {
+    await plugin.request('session.fork', { sessionId: read(sessionId) })
+    set(forked, '갈라친 세션을 새 터미널 탭으로 열었습니다.')
+  })
+
+const startVerify = () =>
+  guard(async () => {
+    set(verifying, true)
+    try {
+      await plugin.request('verify.start', { request: read(request) || undefined })
+    } catch (e) {
+      set(verifying, false)
+      throw e
+    }
+  })
+
+const sendFix = () =>
+  guard(async () => {
+    const out = read(last)?.output ?? ''
+    const text = `[수동 검증 지적]\n${out.split('\n').slice(1).join('\n')}\n\n지적마다 실제 코드로 확인하고 타당한 것만 고쳐라. 페어 모드면 구현 담당에게 위임. 고친 것·기각한 것(이유)을 보고.`
+    const r = await plugin.request('chats.send', { orcaSessionId: read(chatId), text })
+    set(sent, r.accepted ? '메인에게 보냈습니다.' : `전송 실패: ${r.detail}`)
+  })
+
+const trunc = (t: string) => (t.length > 40 ? `${t.slice(0, 40)}…` : t)
+
+function Tools() {
+  const rows = read(sessions)
+  const res = read(last)
+  const cs = read(chats)
+  const te = read(toolErr)
+  return (
+    <Stack gap="sm">
+      <Select
+        label="갈라칠 세션"
+        value={read(sessionId)}
+        options={rows.map((r) => ({ value: r.sessionId, label: `${trunc(r.title)}${r.running ? ' · 실행 중' : ''}` }))}
+        placeholder="세션 없음"
+        onChange={(v) => set(sessionId, v)}
+      />
+      <Button disabled={!read(sessionId)} onPress={fork}>갈라치기 (새 터미널 탭)</Button>
+      {read(forked) ? <Text tone="success" size="sm">{read(forked)}</Text> : null}
+      <Text muted size="xs">지금 대화를 복사한 새 세션을 터미널 탭으로 연다. 원래 세션은 그대로.</Text>
+      <Separator />
+      <Input label="무엇을 하려던 건지 (선택)" value={read(request)} onChange={(v) => set(request, v)} />
+      <Button disabled={read(verifying)} onPress={startVerify}>지금 검증</Button>
+      <Text muted size="xs">이 워크스페이스의 git diff를 검증기 설정(아래)으로 지금 점검. 자동 검증이 꺼져 있어도 동작.</Text>
+      {read(verifying) ? <Spinner label="검증 중…" /> : null}
+      {res ? (
+        <>
+          <Badge tone={res.verdict === 'PASS' ? 'success' : res.verdict === 'REVISE' ? 'danger' : 'warning'}>
+            {res.verdict ?? '결과 확인 필요'}
+          </Badge>
+          <CodeView label="검증 결과" code={res.output} wrap maxHeight="md" />
+        </>
+      ) : null}
+      {res?.verdict === 'REVISE' ? (
+        <>
+          <Select label="보낼 채팅" value={read(chatId)} options={cs.map((c) => ({ value: c.orcaSessionId, label: `${trunc(c.title)} · ${c.state}` }))} placeholder="채팅 없음" onChange={(v) => set(chatId, v)} />
+          <Button disabled={!read(chatId)} onPress={sendFix}>메인에게 수정 지시 보내기</Button>
+          {read(sent) ? <Text size="sm">{read(sent)}</Text> : null}
+        </>
+      ) : null}
+      {te ? <Callout tone="danger" title="세션 도구 오류">{te}</Callout> : null}
+    </Stack>
+  )
+}
 
 async function refresh(): Promise<void> {
   try {
@@ -66,7 +167,15 @@ function agentLogo(agent: Agent) {
 
 export function setup(ctx: PanelContext): void {
   ctx.subscriptions.push(on('workspace.changed', () => void refresh()))
+  ctx.subscriptions.push(
+    plugin.on('verify.done', (r) => {
+      set(last, r)
+      set(verifying, false)
+      set(sent, null)
+    })
+  )
   void refresh()
+  void refreshTools()
 }
 
 export default function Panel() {
@@ -78,6 +187,10 @@ export default function Panel() {
   const pair = s.mode === 'pair'
   return (
     <Stack gap="md">
+      <Collapsible title="세션 도구" defaultOpen>
+        <Tools />
+      </Collapsible>
+      <Separator />
       <Text muted size="xs">
         {st.name} — 이 워크스페이스의 Claude Code 세션(채팅·터미널)에 적용. 다음 메시지부터 반영.
       </Text>
