@@ -4,7 +4,6 @@
 
 **Orca용 Claude Code 페어 모드와 세션 도구.** 워크스페이스별로 「누가 구현하고, 누가 검증하는가」를 사이드바에서 고릅니다.
 
-<!-- 스크린샷: docs/screenshots/panel-dark.png, panel-light.png (Orca 창을 숨긴 상태에서 `orca plugin shot . --scenario readme`로 생성) -->
 
 ## 왜 만들었나
 

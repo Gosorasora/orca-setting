@@ -4,7 +4,6 @@
 
 **Claude Code pair mode and session tools for Orca.** Pick, per workspace and from the sidebar, who implements and who verifies.
 
-<!-- Screenshots: docs/screenshots/panel-dark.png, panel-light.png (generate with `orca plugin shot . --scenario readme` while the Orca window is hidden) -->
 
 ## Why
 
