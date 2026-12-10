@@ -106,7 +106,3 @@ orca plugin test ./orca-plugin
 ```
 
 테스트는 `PAIR_MODE_HOME`을 임시 폴더로 돌려 실제 설정을 건드리지 않습니다.
-
-## 크레딧·라이선스
-
-[Bridge](https://github.com/TAEW00KIM/bridge)(MIT)에서 영감을 받았습니다. MIT 라이선스.

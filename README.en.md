@@ -99,7 +99,3 @@ Keys: `mode`, `implementer`, `implementEffort`, `autoVerify`, `verifier`, `effor
 node --test scripts/hook.test.mjs
 orca plugin test ./orca-plugin
 ```
-
-## Credits and license
-
-Inspired by [Bridge](https://github.com/TAEW00KIM/bridge) (MIT). MIT licensed.
