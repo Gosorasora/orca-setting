@@ -178,7 +178,7 @@ export default function Panel() {
       ) : null}
       <Separator />
       <Switch label={s.autoVerify ? '자동 검증: 켜짐' : '자동 검증: 꺼짐 (수동)'} checked={s.autoVerify} disabled={!pair} onChange={(v) => change({ autoVerify: v })} />
-      <Text muted size="xs">자동 검증: 코드가 바뀐 턴이 끝나면 검증기 모델이 diff를 읽기 전용으로 점검해 버그만 지적(1회 회송). 조회만 한 턴은 건너뜀.</Text>
+      <Text muted size="xs">메인의 답이 끝날 때 그 사이 코드가 바뀌었으면 검증기가 바뀐 부분을 점검해 버그만 지적합니다(메인에게 1회 회송). 코드가 안 바뀐 턴은 건너뜁니다.</Text>
       <Field label="검증기">
         <Row gap="xs" align="center">
           {agentLogo(s.verifier.agent)}
@@ -200,7 +200,7 @@ export default function Panel() {
         onChange={(v) => change({ effort: v as PairSettings['effort'] })}
       />
       <Switch label="테스트 실행 허용" checked={s.allowTests} disabled={!pair} onChange={(v) => change({ allowTests: v })} />
-      <Text muted size="xs">켜면 검증기가 레포의 테스트 명령(예: npm test)을 직접 돌려 버그를 확인. 느려지고 DB 등에 닿는 테스트면 부작용 주의.</Text>
+      <Text muted size="xs">검증할 때 코드만 읽지 않고 테스트(npm test 등)도 직접 돌려 봅니다. 빠른 단위 테스트가 있는 레포면 켜고, 테스트가 DB·외부 서비스에 닿는 레포면 끄세요.</Text>
       <RadioGroup
         label="수신 대상"
         orientation="horizontal"
