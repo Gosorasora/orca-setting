@@ -220,7 +220,7 @@ export default function Panel() {
       <Collapsible title="세션 분할" defaultOpen>
         <Tools />
       </Collapsible>
-      <Collapsible title="스킬" defaultOpen={false}>
+      <Collapsible title="스킬" defaultOpen>
         <Skills />
       </Collapsible>
       {read(toolErr) ? <Callout tone="danger" title="오류">{read(toolErr)}</Callout> : null}
