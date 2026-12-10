@@ -32,3 +32,19 @@ test('세션 분할 section renders with new labels', async () => {
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
+
+test('스킬 section renders 자동/수동 labels', async () => {
+  const requests = {
+    'pair.get': () => base,
+    'skills.list': () => ({ skills: [{ name: 'a', description: 'd', auto: true, source: '개인', origin: 'mine' as const, from: '' }, { name: 'b', description: 'e', auto: false, source: '명령', origin: 'mine' as const, from: '' }] }),
+    'chats.list': () => ({ chats: [{ orcaSessionId: 'x', title: '채팅', state: 'working' }] })
+  }
+  const view = await mount(panel, { host: mockHost({ requests }) })
+  await view.toggle({ label: '스킬' })
+  assert.ok(view.find({ label: '스킬' }), '스킬 선택 drawn')
+  assert.ok(view.find({ label: '분류' }), '분류 drawn')
+  assert.ok(view.find({ label: '보낼 세션' }), '세션 선택 drawn')
+  assert.ok(view.find({ text: '실행' }), '실행 버튼 drawn')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})

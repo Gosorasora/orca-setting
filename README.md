@@ -39,6 +39,8 @@ orca plugin install <경로-또는-git-주소>/orca-plugin
 - `history:read`: 세션 분할할 세션 목록을 보여 주기 위해
 - `terminal:send`: 분할한 세션을 새 터미널 탭으로 열기 위해
 
+패널의 「스킬」 절은 내 스킬·명령(`~/.claude`, 프로젝트 `.claude`, 켜 둔 플러그인)을 자동/수동 표시와 함께 보여 주고, 고른 실행 중 Claude 세션에 `/이름 인자`를 보냅니다(Orca CLI `agent send`).
+
 ## 설정
 
 위치: `~/.claude/pair-mode/settings.json` (패널이 씁니다). 워크스페이스 경로별로 저장하고, 없으면 `default`를 씁니다.

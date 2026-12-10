@@ -14,6 +14,10 @@ export type PairState = { root: string | null; name: string; settings: PairSetti
 
 export type SessionRow = { sessionId: string; title: string; updatedAt: number; running: boolean }
 
+export type SkillOrigin = 'mine' | 'downloaded'
+export type SkillRow = { name: string; description: string; auto: boolean; source: string; origin: SkillOrigin; from: string }
+export type ChatRow = { orcaSessionId: string; title: string; state: string }
+
 declare module 'orca' {
   interface PluginRequests {
     /** 포커스된 워크스페이스의 설정. */
@@ -24,5 +28,14 @@ declare module 'orca' {
     'sessions.list': { output: { sessions: SessionRow[] } }
     /** 세션을 복사(--fork-session)해 새 터미널 탭으로 연다. */
     'session.fork': { input: { sessionId: string }; output: { terminalId: string } }
+    /** 내 Claude Code 스킬·명령(개인·프로젝트·플러그인). */
+    'skills.list': { output: { skills: SkillRow[] } }
+    /** 스킬 출처를 직접 지정(skill-origins.json에 저장). */
+    'skill.setOrigin': { input: { name: string; origin: SkillOrigin }; output: { ok: true } }
+    /** 포커스된 워크스페이스의 실행 중 Claude 세션(작업 중 먼저). */
+    'chats.list': { output: { chats: ChatRow[] } }
+    'chats.send': { input: { orcaSessionId: string; text: string }; output: { accepted: boolean; detail: string } }
+    /** 고른 세션에 `/이름 인자`를 보낸다. */
+    'skill.run': { input: { orcaSessionId: string; name: string; args?: string }; output: { accepted: boolean; detail: string } }
   }
 }

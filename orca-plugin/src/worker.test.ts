@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
@@ -73,5 +73,103 @@ test('session.fork builds the command; refuses bad id and missing transcript', a
   const cmd = (calls[0].params as { command: string }).command
   assert.equal(cmd, `CLAUDE_CONFIG_DIR='${dir.replace(/'/g, `'\\''`)}' claude --resume ${ID1} --fork-session`)
   delete process.env.PAIR_MODE_CONFIG_DIRS
+  await worker.deactivate()
+})
+
+const isolate = () => {
+  const t = mkdtempSync(join(tmpdir(), 'iso-'))
+  process.env.PAIR_MODE_AGENTS_HOME = join(t, 'agents')
+  process.env.PAIR_MODE_NPM_ROOT = join(t, 'npm')
+  process.env.PAIR_MODE_SKILL_ORIGINS = join(t, 'pm/skill-origins.json')
+  return t
+}
+const put = (f: string, t: string) => (mkdirSync(join(f, '..'), { recursive: true }), writeFileSync(f, t))
+test('skills.list merges personal, project, plugin skills and commands', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'home-'))
+  put(join(home, 'skills/auto-one/SKILL.md'), '---\nname: auto-one\ndescription: >\n  첫째 줄\n  둘째 줄\n---\nbody')
+  put(join(home, 'skills/manual-one/SKILL.md'), '---\ndescription: "수동"\ndisable-model-invocation: true\n---\n')
+  put(join(home, 'skills/hidden/SKILL.md'), '---\nuser-invocable: false\n---\n')
+  put(join(home, 'commands/cmd.md'), '---\ndescription: c\n---\n')
+  const inst = join(home, 'cache/pl')
+  put(join(inst, 'skills/ps/SKILL.md'), '---\ndescription: p\n---\n')
+  put(join(inst, 'commands/pc.md'), 'no frontmatter')
+  put(join(home, 'settings.json'), JSON.stringify({ enabledPlugins: { 'pl@mk': true, 'off@mk': false } }))
+  put(join(home, 'plugins/installed_plugins.json'), JSON.stringify({ plugins: { 'pl@mk': [{ installPath: inst }], 'off@mk': [{ installPath: inst }] } }))
+  process.env.PAIR_MODE_CLAUDE_HOME = home
+  isolate()
+  const host = mockHost({ capabilities: ['workspace:read'], results: wsResults })
+  const worker = await mountWorker(main, { host })
+  const { skills } = await worker.request('skills.list')
+  const by = Object.fromEntries(skills.map((s) => [s.name, s]))
+  assert.deepEqual(Object.keys(by).sort(), ['auto-one', 'cmd', 'manual-one', 'pl:pc', 'pl:ps'])
+  assert.deepEqual(by['auto-one'], { name: 'auto-one', description: '첫째 줄 둘째 줄', auto: true, source: '개인', origin: 'mine', from: '' })
+  assert.equal(by['manual-one'].auto, false)
+  assert.equal(by['cmd'].source, '명령')
+  assert.equal(by['pl:ps'].source, 'pl')
+  assert.equal(by['pl:pc'].auto, false)
+  delete process.env.PAIR_MODE_CLAUDE_HOME
+  await worker.deactivate()
+})
+
+test('skill.run sends "/name args" through the CLI; rejects bad name', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cli-'))
+  const out = join(dir, 'out.txt')
+  const bin = join(dir, 'orca')
+  writeFileSync(bin, `#!/bin/sh\nprintf '%s\\n' "$@" > '${out}'\necho '{}'\n`, { mode: 0o755 })
+  process.env.ORCA_CLI_COMMAND = bin
+  const host = mockHost({ capabilities: ['workspace:read', 'terminal:send'], results: wsResults })
+  const worker = await mountWorker(main, { host })
+  const r = await worker.request('skill.run', { orcaSessionId: ID1, name: 'pl:verify', args: 'a b' })
+  assert.equal(r.accepted, true)
+  assert.equal(readFileSync(out, 'utf8'), `agent\nsend\n${ID1}\n/pl:verify a b\n--json\n`)
+  await assert.rejects(worker.request('skill.run', { orcaSessionId: ID1, name: 'x; rm' }))
+  await assert.rejects(worker.request('skill.run', { orcaSessionId: ID1, name: 'ok', args: 'a\nb' }))
+  delete process.env.ORCA_CLI_COMMAND
+  await worker.deactivate()
+})
+
+test('skill origin rules 1-6 and override file', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'home-'))
+  const t = isolate()
+  const agents = process.env.PAIR_MODE_AGENTS_HOME as string
+  const sk = (d: string, extra = '') => put(join(home, 'skills', d, 'SKILL.md'), `---\ndescription: x\n${extra}---\n`)
+  // 1: symlink into agents (with lock source) and symlink elsewhere
+  put(join(agents, 'skills/linked/SKILL.md'), '---\ndescription: x\n---\n')
+  put(join(agents, '.skill-lock.json'), JSON.stringify({ version: 1, skills: { linked: { source: 'owner/repo' }, locked: { source: 'a/b' } } }))
+  mkdirSync(join(home, 'skills'), { recursive: true })
+  symlinkSync(join(agents, 'skills/linked'), join(home, 'skills/linked'))
+  put(join(t, 'elsewhere/SKILL.md'), '---\ndescription: x\n---\n')
+  symlinkSync(join(t, 'elsewhere'), join(home, 'skills/ext'))
+  sk('locked') // 2
+  put(join(t, 'npm/oh-my-claude-sisyphus/skills/omcish/SKILL.md'), '') // 3
+  sk('omcish')
+  sk('authored', 'author: Someone\n') // 4
+  sk('nested', 'metadata:\n  author: Nest\n')
+  sk('licensed')
+  put(join(home, 'skills/licensed/LICENSE.txt'), 'MIT')
+  sk('plain') // 6
+  sk('forced-down'); sk('forced-mine', 'author: X\n')
+  mkdirSync(join(home, 'skills/.trash'), { recursive: true }) // no SKILL.md
+  // 5: plugins
+  const pa = join(t, 'pa'), pb = join(t, 'pb')
+  put(join(pa, 'skills/s/SKILL.md'), '---\ndescription: x\n---\n')
+  put(join(pb, 'skills/s/SKILL.md'), '---\ndescription: x\n---\n')
+  put(join(home, 'settings.json'), JSON.stringify({ enabledPlugins: { 'pa@ma': true, 'pb@mb': true }, extraKnownMarketplaces: { ma: { source: { repo: 'me/market' } }, mb: { source: { repo: 'them/market' } } } }))
+  put(join(home, 'plugins/installed_plugins.json'), JSON.stringify({ plugins: { 'pa@ma': [{ installPath: pa }], 'pb@mb': [{ installPath: pb }] } }))
+  put(process.env.PAIR_MODE_SKILL_ORIGINS as string, JSON.stringify({ owners: ['me'], mine: ['forced-mine'], downloaded: ['forced-down'] }))
+  process.env.PAIR_MODE_CLAUDE_HOME = home
+  const worker = await mountWorker(main, { host: mockHost({ capabilities: ['workspace:read'], results: wsResults }) })
+  const by = Object.fromEntries((await worker.request('skills.list')).skills.map((s) => [s.name, `${s.origin}:${s.from}`]))
+  assert.deepEqual(by, {
+    authored: 'downloaded:Someone', ext: `downloaded:${realpathSync(join(t, 'elsewhere'))}`, 'forced-down': 'downloaded:직접 지정', 'forced-mine': 'mine:',
+    licensed: 'downloaded:LICENSE 있음', linked: 'downloaded:owner/repo', locked: 'downloaded:a/b', nested: 'downloaded:Nest', omcish: 'downloaded:oh-my-claudecode',
+    'pa:s': 'mine:', 'pb:s': 'downloaded:pb@mb', plain: 'mine:'
+  })
+  await worker.request('skill.setOrigin', { name: 'plain', origin: 'downloaded' })
+  await worker.request('skill.setOrigin', { name: 'forced-down', origin: 'mine' })
+  const saved = JSON.parse(readFileSync(process.env.PAIR_MODE_SKILL_ORIGINS as string, 'utf8'))
+  assert.deepEqual(saved, { owners: ['me'], mine: ['forced-mine', 'forced-down'], downloaded: ['plain'] })
+  await assert.rejects(worker.request('skill.setOrigin', { name: 'a b', origin: 'mine' }))
+  for (const k of ['PAIR_MODE_CLAUDE_HOME', 'PAIR_MODE_AGENTS_HOME', 'PAIR_MODE_NPM_ROOT', 'PAIR_MODE_SKILL_ORIGINS']) delete process.env[k]
   await worker.deactivate()
 })

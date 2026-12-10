@@ -1,6 +1,6 @@
 // 「자동 검증 설정」 패널: 포커스된 워크스페이스의 페어 모드 설정을 고른다.
-import { atom, Box, Button, Callout, Collapsible, env, Field, Image, on, plugin, RadioGroup, read, Row, Select, Separator, set, Stack, Switch, Text, type PanelContext } from 'orca'
-import type { Agent, PairSettings, PairState, SessionRow } from './protocol'
+import { atom, Box, Button, Callout, Collapsible, env, Field, Image, Input, on, plugin, RadioGroup, read, Row, Select, Separator, set, Stack, Switch, Text, type PanelContext } from 'orca'
+import type { Agent, PairSettings, PairState, ChatRow, SessionRow, SkillOrigin, SkillRow } from './protocol'
 
 const MODELS: Record<Agent, { value: string; label: string }[]> = {
   // ponytail: 고정 목록. 새 모델이 나오면 `orca agent models --agent <id>` 보고 추가.
@@ -38,6 +38,14 @@ const sessionId = atom('')
 const forked = atom<string | null>(null)
 const toolErr = atom<string | null>(null)
 
+const skills = atom<SkillRow[]>([])
+const skillName = atom('')
+const skillFilter = atom<'mine' | 'downloaded' | 'all'>('mine')
+const skillArgs = atom('')
+const chats = atom<ChatRow[]>([])
+const chatId = atom('')
+const skillResult = atom<{ ok: boolean; text: string } | null>(null)
+
 const guard = async (fn: () => Promise<void>) => {
   try {
     set(toolErr, null)
@@ -53,6 +61,16 @@ async function refreshTools(): Promise<void> {
     set(sessions, rows)
     if (!rows.some((r) => r.sessionId === read(sessionId))) set(sessionId, rows[0]?.sessionId ?? '')
   })
+  await guard(async () => {
+    const { skills: sk } = await plugin.request('skills.list')
+    set(skills, sk)
+    const f = read(skillFilter)
+    const vis = sk.filter((r) => f === 'all' || r.origin === f)
+    if (!vis.some((r) => r.name === read(skillName))) set(skillName, vis[0]?.name ?? '')
+    const { chats: cs } = await plugin.request('chats.list')
+    set(chats, cs)
+    if (!cs.some((r) => r.orcaSessionId === read(chatId))) set(chatId, cs[0]?.orcaSessionId ?? '')
+  })
 }
 
 const fork = () =>
@@ -65,7 +83,6 @@ const trunc = (t: string) => (t.length > 40 ? `${t.slice(0, 40)}…` : t)
 
 function Tools() {
   const rows = read(sessions)
-  const te = read(toolErr)
   return (
     <Stack gap="sm">
       <Select
@@ -78,7 +95,72 @@ function Tools() {
       <Button disabled={!read(sessionId)} onPress={fork}>세션 분할하기</Button>
       {read(forked) ? <Text tone="success" size="sm">{read(forked)}</Text> : null}
       <Text muted size="xs">대화를 복사한 새 세션을 엽니다.</Text>
-      {te ? <Callout tone="danger" title="세션 분할 오류">{te}</Callout> : null}
+    </Stack>
+  )
+}
+
+const runSkill = () =>
+  guard(async () => {
+    const r = await plugin.request('skill.run', { orcaSessionId: read(chatId), name: read(skillName), args: read(skillArgs) })
+    set(skillResult, { ok: r.accepted, text: r.accepted ? '세션에 보냈습니다.' : `보내지 못했습니다: ${r.detail}` })
+  })
+
+const setOrigin = (name: string, origin: SkillOrigin) =>
+  guard(async () => {
+    await plugin.request('skill.setOrigin', { name, origin })
+    const sk = (await plugin.request('skills.list')).skills
+    set(skills, sk)
+    const f = read(skillFilter)
+    set(skillName, sk.find((r) => (f === 'all' || r.origin === f) && r.name === name)?.name ?? sk.find((r) => f === 'all' || r.origin === f)?.name ?? '')
+  })
+
+function Skills() {
+  const all = read(skills)
+  const f = read(skillFilter)
+  const n = (o: SkillOrigin) => all.filter((r) => r.origin === o).length
+  const rows = f === 'all' ? all : all.filter((r) => r.origin === f)
+  const sel = rows.find((r) => r.name === read(skillName))
+  const desc = sel?.description ?? ''
+  const res = read(skillResult)
+  return (
+    <Stack gap="sm">
+      <RadioGroup
+        label="분류"
+        orientation="horizontal"
+        value={f}
+        options={[
+          { value: 'mine', label: `내가 만든 것 (${n('mine')})` },
+          { value: 'downloaded', label: `다운로드 (${n('downloaded')})` },
+          { value: 'all', label: '전체' }
+        ]}
+        onChange={(v) => {
+          set(skillFilter, v as 'mine' | 'downloaded' | 'all')
+          set(skillName, all.find((r) => v === 'all' || r.origin === v)?.name ?? '')
+        }}
+      />
+      <Select
+        label="스킬"
+        value={sel?.name ?? ''}
+        options={rows.map((r) => ({ value: r.name, label: `${r.name} · ${r.auto ? '자동' : '수동'}` }))}
+        placeholder="스킬 없음"
+        onChange={(v) => (set(skillName, v), set(skillResult, null))}
+      />
+      {sel ? <Text muted size="xs">{`${desc.length > 200 ? `${desc.slice(0, 200)}…` : desc} (${sel.source})`}</Text> : null}
+      {sel?.origin === 'downloaded' ? <Text muted size="xs">{`출처: ${sel.from}`}</Text> : null}
+      {sel ? <Switch label="내가 만든 스킬" checked={sel.origin === 'mine'} onChange={(v) => setOrigin(sel.name, v ? 'mine' : 'downloaded')} /> : null}
+      <Field label="인자 (선택)">
+        <Input label="인자 (선택)" labelHidden value={read(skillArgs)} onChange={(v) => set(skillArgs, v)} />
+      </Field>
+      <Select
+        label="보낼 세션"
+        value={read(chatId)}
+        options={read(chats).map((c) => ({ value: c.orcaSessionId, label: `${trunc(c.title)} · ${c.state}` }))}
+        placeholder="세션 없음"
+        onChange={(v) => set(chatId, v)}
+      />
+      <Button disabled={!sel || !read(chatId)} onPress={runSkill}>실행</Button>
+      {res ? <Text tone={res.ok ? 'success' : 'danger'} size="sm">{res.text}</Text> : null}
+      <Text muted size="xs">자동: 말로 요청해도 Claude가 알아서 씁니다. 수동: /이름 으로만 실행됩니다. 실행은 고른 세션에 /이름 을 보냅니다.</Text>
     </Stack>
   )
 }
@@ -138,6 +220,10 @@ export default function Panel() {
       <Collapsible title="세션 분할" defaultOpen>
         <Tools />
       </Collapsible>
+      <Collapsible title="스킬" defaultOpen={false}>
+        <Skills />
+      </Collapsible>
+      {read(toolErr) ? <Callout tone="danger" title="오류">{read(toolErr)}</Callout> : null}
       <Separator />
       <Text muted size="xs">
         {st.name} — 이 워크스페이스의 Claude Code 세션(채팅·터미널)에 적용. 다음 메시지부터 반영.
