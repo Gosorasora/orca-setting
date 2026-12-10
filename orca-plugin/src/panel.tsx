@@ -218,9 +218,7 @@ export default function Panel() {
   const pair = s.mode === 'pair'
   return (
     <Stack gap="md">
-      <Text muted size="xs">
-        {st.name} — 이 워크스페이스의 Claude Code 세션(채팅·터미널)에 적용. 다음 메시지부터 반영.
-      </Text>
+      <Text muted size="xs">{st.name}</Text>
       <RadioGroup
         label="모드"
         orientation="horizontal"
@@ -231,7 +229,6 @@ export default function Panel() {
         ]}
         onChange={(v) => change({ mode: v as PairSettings['mode'] })}
       />
-      <Text muted size="xs">페어: 메인(이 세션의 Claude)은 지휘·검토만, 코드 편집은 구현 담당에게 맡김. 단독: 메인이 혼자 다 함.</Text>
       {pair ? (
         <>
         <Field label="구현 담당" description="메인(오케스트레이터)은 조사·설계·검토만 하고 코드 편집은 여기에 위임">
