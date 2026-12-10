@@ -26,6 +26,7 @@ test('세션 분할 section renders with new labels', async () => {
     'sessions.list': () => ({ sessions: [{ sessionId: 's1', title: '첫 세션', updatedAt: 1, running: true }] })
   }
   const view = await mount(panel, { host: mockHost({ requests }) })
+  await view.toggle({ label: '세션 분할' })
   assert.ok(view.find({ label: '현재 세션' }), '세션 선택 drawn')
   assert.ok(view.find({ text: '세션 분할하기' }), '분할 버튼 drawn')
   assert.ok(view.find({ text: '대화를 복사한 새 세션을 엽니다.' }), '설명 drawn')
@@ -40,6 +41,7 @@ test('스킬 section renders 자동/수동 labels', async () => {
     'chats.list': () => ({ chats: [{ orcaSessionId: 'x', title: '채팅', state: 'working' }] })
   }
   const view = await mount(panel, { host: mockHost({ requests }) })
+  await view.toggle({ label: '스킬' })
   assert.ok(view.find({ label: '스킬' }), '스킬 선택 drawn')
   assert.ok(view.find({ label: '분류' }), '분류 drawn')
   assert.ok(view.find({ label: '보낼 세션' }), '세션 선택 drawn')

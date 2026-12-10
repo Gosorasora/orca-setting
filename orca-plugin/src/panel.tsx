@@ -218,14 +218,6 @@ export default function Panel() {
   const pair = s.mode === 'pair'
   return (
     <Stack gap="md">
-      <Collapsible title="세션 분할" defaultOpen>
-        <Tools />
-      </Collapsible>
-      <Collapsible title="스킬" defaultOpen>
-        <Skills />
-      </Collapsible>
-      {read(toolErr) ? <Callout tone="danger" title="오류">{read(toolErr)}</Callout> : null}
-      <Separator />
       <Text muted size="xs">
         {st.name} — 이 워크스페이스의 Claude Code 세션(채팅·터미널)에 적용. 다음 메시지부터 반영.
       </Text>
@@ -301,6 +293,14 @@ export default function Panel() {
       />
       <Text muted size="xs">메인 에이전트: 지적을 메인에게 돌려보내 고치게 함. 나에게만: 화면에만 표시.</Text>
       {err ? <Callout tone="danger" title="저장 실패">{err}</Callout> : null}
+      <Separator />
+      <Collapsible title="세션 분할">
+        <Tools />
+      </Collapsible>
+      <Collapsible title="스킬">
+        <Skills />
+      </Collapsible>
+      {read(toolErr) ? <Callout tone="danger" title="오류">{read(toolErr)}</Callout> : null}
     </Stack>
   )
 }
