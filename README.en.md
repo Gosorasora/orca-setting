@@ -10,7 +10,6 @@
 - The main Claude Code session is the **conductor**: it researches, designs, decides and reviews, and delegates code writing to an implementer (Claude or Codex).
 - When a turn ends, a **different model** reviews the diff read-only and answers `VERDICT: PASS` or `VERDICT: REVISE`. On REVISE the main session gets it back exactly once.
 - All of this is configured per workspace from one Orca sidebar panel.
-- Inspired by the pair mode and cross-verification ideas of [Bridge](https://github.com/TAEW00KIM/bridge).
 
 ## What does what
 
@@ -65,6 +64,27 @@ claude plugin install pair-mode@orca-setting
 ```
 
 After install, send one message in a session: the hook registers its path in `~/.claude/pair-mode/hook-path`, which `/verify` uses. The panel alone only stores settings; (b) is what acts on them.
+
+**(c) If you got a zip link** (no GitHub account needed)
+
+```
+unzip orca-setting.zip -d ~
+orca plugin install ~/orca-setting/orca-plugin
+claude plugin marketplace add ~/orca-setting
+claude plugin install pair-mode@orca-setting
+```
+
+## Usage (setting up agents in Orca)
+
+1. Open the "에이전트 설정" (Agent Settings) panel in Orca's right sidebar. The current workspace name is shown at the top; settings are saved per workspace and apply from the next message.
+2. **Mode**: "페어" (pair) makes the main Claude research, design and review only, delegating code edits to the implementer. "단독" (solo) lets the main session do everything.
+3. **Implementer / effort**: pick the agent (Claude or Codex), model and effort (Low–Max) that writes the code.
+4. **Auto verify**: when on, the verifier checks the changed code at the end of every turn that changed code. When off, type `/verify` in the chat whenever you want a check.
+5. **Verifier / effort**: preferably a different model from the implementer (e.g. Claude implements, Codex verifies).
+6. **Allow tests**: lets the verifier run tests too. Turn on for repos with fast unit tests only; off if tests touch databases or external services.
+7. **Recipient**: "메인 에이전트" sends REVISE findings back to the main session once so it fixes them; "나에게만 표시" only shows them on screen.
+8. **Session split** (collapsed): pick a session and press "세션 분할하기" to open a copy of that conversation in a new terminal tab. The original stays as is.
+9. **Skills** (collapsed): filter by mine / downloaded / all, pick a skill and press "실행" to send `/name extra` to the chosen session. "자동" skills can be triggered just by asking; "수동" ones only run as `/name`.
 
 ## Requirements
 
