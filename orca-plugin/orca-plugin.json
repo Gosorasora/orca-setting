@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "pair-mode",
   "name": "에이전트 설정",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "에이전트 설정: 워크스페이스별 페어/단독 모드, 구현 위임 모델, 자동 검증기를 고르는 패널. 실제 동작은 같은 저장소의 Claude Code 플러그인(pair-mode)이 한다.",
   "engines": {
     "orca": ">=1.4.259"

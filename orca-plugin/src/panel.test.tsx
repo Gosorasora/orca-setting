@@ -50,7 +50,7 @@ test('스킬 section renders 자동/수동 labels', async () => {
   await view.unmount()
 })
 
-test('검증 범위 section saves General scope', async () => {
+test('사용 범위 radio saves General scope', async () => {
   let saved: unknown = null
   const state = { root: '/repo/ws', name: 'ws', settings: { ...DEFAULTS, mode: 'pair' as const, autoVerify: true } }
   const host = mockHost({
@@ -60,10 +60,9 @@ test('검증 범위 section saves General scope', async () => {
     }
   })
   const view = await mount(panel, { host })
-  await view.toggle({ label: '검증 범위' })
-  await view.select({ label: '범위' }, 'general')
+  await view.select({ label: '사용 범위' }, 'general')
   assert.equal((saved as { settings: { verifyScope: string } } | null)?.settings.verifyScope, 'general')
-  assert.ok(view.find({ text: '모든 턴의 응답을 점검해 오류를 메인에게 1회 돌려보냅니다.' }), 'general hint drawn')
+  assert.ok(view.find({ text: 'General: 질문 답변·문서·조사까지 모든 턴을 검증합니다(Git 밖 폴더 포함, 바뀐 코드가 있으면 함께). 턴마다 검증기를 불러 느리고 비용이 듭니다.' }), 'general hint drawn')
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
