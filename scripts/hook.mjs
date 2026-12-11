@@ -78,7 +78,7 @@ export function promptContext(s) {
     agent === 'codex'
       ? `Bash로 \`codex exec -m ${model} -s workspace-write -c model_reasoning_effort="${s.implementEffort}" -C <작업 폴더> "<구현 지시>" </dev/null\`를 돌려(입력을 닫지 않으면 백그라운드에서 멈춤) Codex에게 맡긴다.`
       : agent === 'antigravity'
-      ? `작업 폴더에서 Bash로 \`agy --mode accept-edits --model ${model} --effort ${s.implementEffort} -p="<구현 지시>" </dev/null\`를 돌려 Antigravity에게 맡긴다(-p=에 지시를 붙여 쓴다. 띄우면 다음 플래그를 지시로 읽는다).`
+      ? `작업 폴더에서 Bash로 \`agy --mode accept-edits --sandbox --settings '${AGY_IMPLEMENT}' --model ${model} --effort ${s.implementEffort} -p="<구현 지시>" </dev/null\`를 돌려 Antigravity에게 맡긴다(-p=에 지시를 붙여 쓴다. 띄우면 다음 플래그를 지시로 읽는다).`
       : `Agent 도구(subagent_type executor, model "${claudeAlias(model)}", effort "${s.implementEffort}")에게 맡긴다.`
   return [
     `[페어 모드] 너는 오케스트레이터다. 조사·설계·판단·검토는 직접 하고, 코드 구현(파일 편집)은 직접 하지 말고 구현 담당(${agent} · ${model} · ${s.implementEffort})에게 위임한다.`,
@@ -122,11 +122,19 @@ export function verifierPrompt(s, request, result, status, diff, general = false
   ].join('\n')
 }
 
-// 검증기 명령. codex는 allowTests와 무관하게 항상 읽기 전용, antigravity는 plan 모드(편집 없음).
+// Antigravity 권한(agy settings.permissions). 헤드리스 agy는 허용 규칙 없는 명령을 자동 거부하고,
+// deny command(*)는 개별 allow보다 우선해 「허용 목록만 실행」을 표현할 수 없다.
+//   구현: Codex workspace-write처럼 샌드박스 안(홈 쓰기 차단) 명령 전부 허용.
+//   검증: Codex read-only처럼 allowTests와 무관하게 항상 읽기 전용 — 파일 읽기만, 쓰기·명령·MCP 거부.
+//   (plan 모드는 편집은 안 하지만 파일을 읽지 않고 계획서만 써서 쓰지 않는다.)
+const AGY_IMPLEMENT = '{"permissions":{"allow":["command(*)"]}}'
+export const AGY_VERIFY = '{"permissions":{"deny":["write_file(*)","command(*)","mcp(*)"]}}'
+
+// 검증기 명령. codex·antigravity는 allowTests와 무관하게 항상 읽기 전용.
 // agy -p는 stdin을 읽지 않아 프롬프트를 인자로 넘긴다(prompt 인자: 최대 MAX_DIFF+α ≈ 160KB, macOS ARG_MAX 1MB 안).
 export function verifierCommand(s, prompt = '') {
   if (s.verifier.agent === 'antigravity') {
-    return ['agy', ['--mode', 'plan', '--model', s.verifier.model, '--effort', s.effort, '--print-timeout', '530s', `-p=${prompt}`]]
+    return ['agy', ['--settings', AGY_VERIFY, '--model', s.verifier.model, '--effort', s.effort, '--print-timeout', '530s', `-p=${prompt}`]]
   }
   if (s.verifier.agent === 'codex') {
     return ['codex', ['exec', '-m', s.verifier.model, '-s', 'read-only',

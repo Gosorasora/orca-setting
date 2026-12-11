@@ -111,7 +111,8 @@ Git 저장소가 아닌 폴더 워크스페이스는 폴더 경로가 키입니�
 
 - Claude 검증기: 읽기 전용 도구만 허용(Write·Edit 차단, git 조회 명령만).
 - Codex 검증기: 항상 `-s read-only`.
-- Antigravity 검증기: 항상 `--mode plan`(작업 폴더 편집 없음). 프롬프트는 인자로 넘깁니다(`agy -p`는 stdin을 읽지 않음).
+- Antigravity 검증기: Codex처럼 항상 읽기 전용(`allowTests`와 무관). 파일 읽기만 되고 쓰기·셸 명령·MCP는 권한 규칙으로 거부합니다. agy는 「허용 목록의 명령만 실행」을 표현할 수 없어서 테스트 실행은 지원하지 않습니다. 프롬프트는 인자로 넘깁니다(`agy -p`는 stdin을 읽지 않음).
+- Antigravity 구현 담당: Codex `workspace-write`처럼 `--sandbox` 안에서 편집·명령 실행(홈 폴더 쓰기 차단).
 - 테스트 실행은 `allowTests`를 켰을 때만, 허용 목록(`npm test`, `npm run test`, `npx jest`, `npx tsc`, `pytest`)만.
 - 검증기 자식 프로세스는 `PAIR_MODE_VERIFIER`로 훅 재귀를 막고, 자동 회송은 턴당 1회뿐입니다.
 
