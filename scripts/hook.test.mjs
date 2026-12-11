@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { DEFAULTS, lastAssistantText, loadSettings, promptContext, stopResult, verdictOf, verifierCommand, verifierPrompt } from './hook.mjs'
+import { AGY_VERIFY, DEFAULTS, lastAssistantText, loadSettings, promptContext, stopResult, verdictOf, verifierCommand, verifierPrompt } from './hook.mjs'
 
 test('settings: workspace overrides default, missing file = DEFAULTS', () => {
   const f = join(mkdtempSync(join(tmpdir(), 'pm-')), 's.json')
@@ -125,12 +125,13 @@ test('general scope: answer-only prompt without diff, diff appended when code ch
   assert.equal(DEFAULTS.verifyScope, 'code')
 })
 
-test('antigravity: verifier runs in plan mode with the prompt as -p= argument, implementer uses agy', () => {
-  const s = { ...DEFAULTS, verifier: { agent: 'antigravity', model: 'gemini-4-hydrogen' }, effort: 'high' }
+test('antigravity: verifier is read-only (even with allowTests), prompt as -p= argument; implementer runs sandboxed', () => {
+  const s = { ...DEFAULTS, allowTests: true, verifier: { agent: 'antigravity', model: 'gemini-4-hydrogen' }, effort: 'high' }
   const [cmd, args] = verifierCommand(s, '프롬프트 --mode x')
   assert.equal(cmd, 'agy')
-  assert.deepEqual(args.slice(0, 6), ['--mode', 'plan', '--model', 'gemini-4-hydrogen', '--effort', 'high'])
+  assert.deepEqual(args.slice(0, 6), ['--settings', AGY_VERIFY, '--model', 'gemini-4-hydrogen', '--effort', 'high'])
+  assert.deepEqual(JSON.parse(AGY_VERIFY).permissions.deny, ['write_file(*)', 'command(*)', 'mcp(*)'])
   assert.equal(args.at(-1), '-p=프롬프트 --mode x')
   const c = promptContext({ ...DEFAULTS, mode: 'pair', implementer: { agent: 'antigravity', model: 'gemini-4-hydrogen' } })
-  assert.match(c, /agy --mode accept-edits --model gemini-4-hydrogen --effort medium -p=/)
+  assert.match(c, /agy --mode accept-edits --sandbox --settings '\{"permissions":\{"allow":\["command\(\*\)"\]\}\}' --model gemini-4-hydrogen --effort medium -p=/)
 })

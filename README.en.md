@@ -106,7 +106,8 @@ Non-Git folder workspaces are keyed by the folder path.
 
 - Claude verifier: read-only tools only (Write/Edit blocked, git read commands only).
 - Codex verifier: always `-s read-only`.
-- Antigravity verifier: always `--mode plan` (no workspace edits); the prompt goes as an argument because `agy -p` does not read stdin.
+- Antigravity verifier: always read-only like Codex (regardless of `allowTests`): it reads files, while writes, shell commands and MCP are denied by permission rules. agy cannot express "only these commands", so it does not run tests. The prompt goes as an argument because `agy -p` does not read stdin.
+- Antigravity implementer: edits and runs commands inside `--sandbox`, like Codex `workspace-write` (writes to the home folder are blocked).
 - Tests run only when `allowTests` is on, and only from an allowlist (`npm test`, `npm run test`, `npx jest`, `npx tsc`, `pytest`).
 - The verifier child sets `PAIR_MODE_VERIFIER` to prevent hook recursion; automatic send-back happens once per turn.
 
