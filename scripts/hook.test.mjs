@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { DEFAULTS, lastAssistantText, loadSettings, promptContext, stopResult, verdictOf, verifierCommand } from './hook.mjs'
+import { DEFAULTS, lastAssistantText, loadSettings, promptContext, stopResult, verdictOf, verifierCommand, verifierPrompt } from './hook.mjs'
 
 test('settings: workspace overrides default, missing file = DEFAULTS', () => {
   const f = join(mkdtempSync(join(tmpdir(), 'pm-')), 's.json')
@@ -48,6 +48,7 @@ test('codex verifier is always read-only, even with allowTests', () => {
   assert.ok(args.join(' ').includes('-s read-only'))
   assert.ok(!args.includes('workspace-write'))
   assert.equal(verifierCommand(DEFAULTS)[0], 'claude')
+  assert.ok(verifierCommand(DEFAULTS)[1].join(' ').includes('{"disableAllHooks":true}'), 'user hooks must not run in the verifier')
 })
 
 test('codex delegation command closes stdin', () => {
@@ -111,4 +112,25 @@ test('prompt 훅이 실행 중인 hook.mjs의 절대 경로를 hook-path에 기�
   const hook = join(import.meta.dirname, 'hook.mjs')
   spawnSync('node', [hook, 'prompt'], { input: '{}', encoding: 'utf8', env: { ...process.env, PAIR_MODE_HOME: home } })
   assert.equal(readFileSync(join(home, 'hook-path'), 'utf8'), hook)
+})
+
+test('general scope: answer-only prompt without diff, diff appended when code changed', () => {
+  const g = verifierPrompt(DEFAULTS, '질문', '답', '', '', true)
+  assert.match(g, /응답 검증기/)
+  assert.match(g, /최종 응답:\n답$/)
+  assert.ok(!g.includes('```diff'))
+  const gd = verifierPrompt(DEFAULTS, '질문', '답', ' M a.js', 'diff --git a', true)
+  assert.match(gd, /```diff\ndiff --git a\n```$/)
+  assert.match(verifierPrompt(DEFAULTS, 'q', 'r', '', '', false), /코드 검증기[\s\S]*```diff/)
+  assert.equal(DEFAULTS.verifyScope, 'code')
+})
+
+test('antigravity: verifier runs in plan mode with the prompt as -p= argument, implementer uses agy', () => {
+  const s = { ...DEFAULTS, verifier: { agent: 'antigravity', model: 'gemini-4-hydrogen' }, effort: 'high' }
+  const [cmd, args] = verifierCommand(s, '프롬프트 --mode x')
+  assert.equal(cmd, 'agy')
+  assert.deepEqual(args.slice(0, 6), ['--mode', 'plan', '--model', 'gemini-4-hydrogen', '--effort', 'high'])
+  assert.equal(args.at(-1), '-p=프롬프트 --mode x')
+  const c = promptContext({ ...DEFAULTS, mode: 'pair', implementer: { agent: 'antigravity', model: 'gemini-4-hydrogen' } })
+  assert.match(c, /agy --mode accept-edits --model gemini-4-hydrogen --effort medium -p=/)
 })
