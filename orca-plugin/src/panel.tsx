@@ -19,15 +19,18 @@ const MODELS: Record<Agent, { value: string; label: string }[]> = {
     { value: 'gpt-6-sol', label: 'GPT-6-Sol' },
     { value: 'gpt-6-luna', label: 'GPT-6-Luna' },
     { value: 'gpt-5.6-luna', label: 'GPT-5.6-Luna' }
-  ]
+  ],
+  antigravity: [{ value: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen' }]
 }
 const DEFAULT_MODELS: Record<Agent, string> = {
   claude: 'claude-sonnet-5-5',
-  codex: 'gpt-6.2-sol'
+  codex: 'gpt-6.2-sol',
+  antigravity: 'gemini-4-hydrogen'
 }
 const AGENTS = [
   { value: 'claude', label: 'Claude' },
-  { value: 'codex', label: 'Codex (ChatGPT)' }
+  { value: 'codex', label: 'Codex (ChatGPT)' },
+  { value: 'antigravity', label: 'Antigravity (Gemini)' }
 ]
 
 const state = atom<PairState | null>(null)
@@ -189,6 +192,7 @@ async function change(patch: Partial<PairSettings>): Promise<void> {
 const pickAgent = (agent: string) => ({ agent: agent as Agent, model: DEFAULT_MODELS[agent as Agent] })
 
 function agentLogo(agent: Agent) {
+  if (agent === 'antigravity') return null // ponytail: 로고 파일 없음, 필요하면 assets/에 추가
   const src = agent === 'claude' ? 'assets/claude.png' : env.theme.colorScheme === 'dark' ? 'assets/openai-dark.png' : 'assets/openai-light.png'
   return (
     <Box width={16} height={16} shrink={false}>
@@ -254,7 +258,25 @@ export default function Panel() {
       ) : null}
       <Separator />
       <Switch label={s.autoVerify ? '자동 검증: 켜짐' : '자동 검증: 꺼짐 (수동)'} checked={s.autoVerify} disabled={!pair} onChange={(v) => change({ autoVerify: v })} />
-      <Text muted size="xs">코드가 바뀐 턴만 점검해 버그를 메인에게 1회 돌려보냅니다.</Text>
+      <Text muted size="xs">
+        {s.verifyScope === 'general' ? '모든 턴의 응답을 점검해 오류를 메인에게 1회 돌려보냅니다.' : '코드가 바뀐 턴만 점검해 버그를 메인에게 1회 돌려보냅니다.'}
+      </Text>
+      <Collapsible title="검증 범위">
+        <Stack gap="xs">
+          <RadioGroup
+            label="범위"
+            orientation="horizontal"
+            value={s.verifyScope}
+            disabled={!pair}
+            options={[
+              { value: 'code', label: 'Code' },
+              { value: 'general', label: 'General' }
+            ]}
+            onChange={(v) => change({ verifyScope: v as PairSettings['verifyScope'] })}
+          />
+          <Text muted size="xs">Code: Git 변경이 있는 턴만 diff를 검증합니다. General: 질문 답변·문서·조사까지 모든 턴의 응답을 검증합니다(Git 밖 폴더 포함, 바뀐 코드가 있으면 함께). 턴마다 검증기를 부르므로 느리고 비용이 듭니다.</Text>
+        </Stack>
+      </Collapsible>
       <Field label="검증기">
         <Row gap="xs" align="center">
           {agentLogo(s.verifier.agent)}

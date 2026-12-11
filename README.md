@@ -7,7 +7,7 @@
 
 ## 왜 만들었나
 
-- 메인 Claude Code는 **지휘자**입니다. 조사·설계·판단·검토는 직접 하고, 코드 구현은 Claude 또는 Codex 구현 담당에게 위임합니다.
+- 메인 Claude Code는 **지휘자**입니다. 조사·설계·판단·검토는 직접 하고, 코드 구현은 Claude·Codex·Antigravity 구현 담당에게 위임합니다.
 - 턴이 끝나면 **다른 모델**이 변경(diff)을 읽기 전용으로 검증해 `VERDICT: PASS` / `VERDICT: REVISE`를 냅니다. REVISE면 메인에게 1회만 돌려보냅니다.
 - 이 모든 설정을 Orca 사이드바 패널 하나에서 워크스페이스별로 바꿉니다.
 
@@ -77,8 +77,9 @@ claude plugin install pair-mode@orca-setting
 
 1. Orca 오른쪽 사이드바에서 「에이전트 설정」 패널을 엽니다. 맨 위에 지금 워크스페이스 이름이 보이고, 설정은 워크스페이스마다 따로 저장됩니다. 바꾼 설정은 다음 메시지부터 적용됩니다.
 2. **모드**: 「페어」면 메인 Claude는 조사·설계·검토만 하고 코드 편집은 구현 담당에게 맡깁니다. 「단독」이면 평소처럼 메인이 다 합니다.
-3. **구현 담당 / 구현 추론 강도**: 구현을 맡을 에이전트(Claude·Codex)와 모델, 강도(Low~Max)를 고릅니다.
-4. **자동 검증**: 켜면 코드가 바뀐 턴이 끝날 때마다 검증기가 바뀐 부분을 점검합니다. 꺼 두면 필요할 때 채팅에 `/verify`를 칩니다.
+3. **구현 담당 / 구현 추론 강도**: 구현을 맡을 에이전트(Claude·Codex·Antigravity)와 모델, 강도(Low~Max)를 고릅니다.
+4. **자동 검증**: 켜면 턴이 끝날 때마다 검증기가 점검합니다. 꺼 두면 필요할 때 채팅에 `/verify`를 칩니다.
+   - **검증 범위** (접힘): 「Code」는 Git 변경이 있는 턴만 diff를 검증합니다(기본). 「General」은 질문 답변·문서·조사까지 모든 턴의 최종 응답을 검증합니다. Git 밖 폴더 워크스페이스에서도 돌고, 바뀐 코드가 있으면 diff도 함께 봅니다. 턴마다 검증기를 부르므로 느리고 비용이 듭니다.
 5. **검증기 / 검증 추론 강도**: 구현 담당과 다른 모델을 고르는 걸 권합니다(예: 구현 Claude, 검증 Codex).
 6. **테스트 실행 허용**: 켜면 검증기가 테스트도 돌려 봅니다. 빠른 단위 테스트만 있는 레포에서 켜고, DB·외부 서비스에 닿는 테스트가 있으면 끕니다.
 7. **수신 대상**: 「메인 에이전트」면 REVISE 지적이 메인에게 1회 돌아가 고치게 하고, 「나에게만 표시」면 화면에만 보입니다.
@@ -90,6 +91,7 @@ claude plugin install pair-mode@orca-setting
 - Orca 1.4.259 이상
 - Claude Code (`claude` CLI), Node 20 이상
 - (선택) `codex` CLI: Codex를 구현 담당이나 검증기로 쓸 때
+- (선택) `agy` CLI: Antigravity(Gemini)를 구현 담당이나 검증기로 쓸 때
 
 ## 설정 파일
 
@@ -101,12 +103,15 @@ claude plugin install pair-mode@orca-setting
   "workspaces": { "/path/to/repo": { "implementer": { "agent": "codex", "model": "<모델>" } } } }
 ```
 
-항목: `mode`, `implementer`, `implementEffort`, `autoVerify`, `verifier`, `effort`, `allowTests`, `recipient`.
+항목: `mode`, `implementer`, `implementEffort`, `autoVerify`, `verifier`, `effort`, `allowTests`, `recipient`, `verifyScope`(`code`|`general`).
+
+Git 저장소가 아닌 폴더 워크스페이스는 폴더 경로가 키입니다.
 
 ## 검증기 명령과 안전
 
 - Claude 검증기: 읽기 전용 도구만 허용(Write·Edit 차단, git 조회 명령만).
 - Codex 검증기: 항상 `-s read-only`.
+- Antigravity 검증기: 항상 `--mode plan`(작업 폴더 편집 없음). 프롬프트는 인자로 넘깁니다(`agy -p`는 stdin을 읽지 않음).
 - 테스트 실행은 `allowTests`를 켰을 때만, 허용 목록(`npm test`, `npm run test`, `npx jest`, `npx tsc`, `pytest`)만.
 - 검증기 자식 프로세스는 `PAIR_MODE_VERIFIER`로 훅 재귀를 막고, 자동 회송은 턴당 1회뿐입니다.
 

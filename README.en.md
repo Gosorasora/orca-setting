@@ -7,7 +7,7 @@
 
 ## Why
 
-- The main Claude Code session is the **conductor**: it researches, designs, decides and reviews, and delegates code writing to an implementer (Claude or Codex).
+- The main Claude Code session is the **conductor**: it researches, designs, decides and reviews, and delegates code writing to an implementer (Claude, Codex or Antigravity).
 - When a turn ends, a **different model** reviews the diff read-only and answers `VERDICT: PASS` or `VERDICT: REVISE`. On REVISE the main session gets it back exactly once.
 - All of this is configured per workspace from one Orca sidebar panel.
 
@@ -77,8 +77,9 @@ claude plugin install pair-mode@orca-setting
 
 1. Open the "에이전트 설정" (Agent Settings) panel in Orca's right sidebar. The current workspace name is shown at the top; settings are saved per workspace and apply from the next message.
 2. **Mode**: "페어" (pair) makes the main Claude research, design and review only, delegating code edits to the implementer. "단독" (solo) lets the main session do everything.
-3. **Implementer / effort**: pick the agent (Claude or Codex), model and effort (Low–Max) that writes the code.
+3. **Implementer / effort**: pick the agent (Claude, Codex or Antigravity), model and effort (Low–Max) that writes the code.
 4. **Auto verify**: when on, the verifier checks the changed code at the end of every turn that changed code. When off, type `/verify` in the chat whenever you want a check.
+   - **Verify scope** (collapsed): "Code" checks only turns that changed Git state (default). "General" checks the final answer of every turn — questions, docs, research — also in non-Git folder workspaces, with the diff when code changed. It calls the verifier every turn, so it is slower and costs more.
 5. **Verifier / effort**: preferably a different model from the implementer (e.g. Claude implements, Codex verifies).
 6. **Allow tests**: lets the verifier run tests too. Turn on for repos with fast unit tests only; off if tests touch databases or external services.
 7. **Recipient**: "메인 에이전트" sends REVISE findings back to the main session once so it fixes them; "나에게만 표시" only shows them on screen.
@@ -90,18 +91,22 @@ claude plugin install pair-mode@orca-setting
 - Orca 1.4.259 or later
 - Claude Code (`claude` CLI), Node 20+
 - Optional: `codex` CLI, to use Codex as implementer or verifier
+- Optional: `agy` CLI, to use Antigravity (Gemini) as implementer or verifier
 
 ## Files
 
 - `~/.claude/pair-mode/settings.json`: written by the panel, per workspace path, falling back to `default`.
 - `~/.claude/pair-mode/skill-origins.json`: your manual "mine / downloaded" skill overrides.
 
-Keys: `mode`, `implementer`, `implementEffort`, `autoVerify`, `verifier`, `effort`, `allowTests`, `recipient`.
+Keys: `mode`, `implementer`, `implementEffort`, `autoVerify`, `verifier`, `effort`, `allowTests`, `recipient`, `verifyScope` (`code`|`general`).
+
+Non-Git folder workspaces are keyed by the folder path.
 
 ## Verifier commands and safety
 
 - Claude verifier: read-only tools only (Write/Edit blocked, git read commands only).
 - Codex verifier: always `-s read-only`.
+- Antigravity verifier: always `--mode plan` (no workspace edits); the prompt goes as an argument because `agy -p` does not read stdin.
 - Tests run only when `allowTests` is on, and only from an allowlist (`npm test`, `npm run test`, `npx jest`, `npx tsc`, `pytest`).
 - The verifier child sets `PAIR_MODE_VERIFIER` to prevent hook recursion; automatic send-back happens once per turn.
 

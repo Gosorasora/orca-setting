@@ -2,8 +2,10 @@
 // 페어 모드 훅. Claude Code가 `node hook.mjs prompt|stop`으로 부른다(stdin = 훅 입력 JSON).
 // 설정은 Orca 「에이전트 설정」 패널이 settings.json에 쓴다(워크스페이스 경로별, 없으면 default).
 //   prompt: 페어 모드면 「오케스트레이터 — 구현은 위임」 지시를 붙인다.
-//   stop:   페어 + 자동 검증이면, 프롬프트 제출 시점과 Git 상태가 달라졌을 때 읽기 전용 검증기를 돌려
-//           지적이 있으면 1회 회송(decision:block). 검증기 자식 프로세스는 PAIR_MODE_VERIFIER로 재귀 차단.
+//   stop:   페어 + 자동 검증이면 읽기 전용 검증기를 돌려 지적이 있으면 1회 회송(decision:block).
+//           verifyScope code = 프롬프트 제출 시점과 Git 상태가 달라진 턴만 diff 검증.
+//           verifyScope general = 모든 턴의 최종 응답 검증(Git 밖 폴더 포함, 바뀐 diff가 있으면 함께).
+//           검증기 자식 프로세스는 PAIR_MODE_VERIFIER로 재귀 차단.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -27,7 +29,8 @@ export const DEFAULTS = {
   verifier: { agent: 'claude', model: 'claude-sonnet-5-5' },
   effort: 'medium', // low | medium | high | max
   allowTests: false,
-  recipient: 'agent' // agent = 메인 에이전트에 회송 | user = 사용자에게만 표시
+  recipient: 'agent', // agent = 메인 에이전트에 회송 | user = 사용자에게만 표시
+  verifyScope: 'code' // code = Git 변경 턴만 | general = 모든 턴의 응답
 }
 
 const sh = (cmd, args, opts = {}) =>
@@ -74,6 +77,8 @@ export function promptContext(s) {
   const how =
     agent === 'codex'
       ? `Bash로 \`codex exec -m ${model} -s workspace-write -c model_reasoning_effort="${s.implementEffort}" -C <작업 폴더> "<구현 지시>" </dev/null\`를 돌려(입력을 닫지 않으면 백그라운드에서 멈춤) Codex에게 맡긴다.`
+      : agent === 'antigravity'
+      ? `작업 폴더에서 Bash로 \`agy --mode accept-edits --model ${model} --effort ${s.implementEffort} -p="<구현 지시>" </dev/null\`를 돌려 Antigravity에게 맡긴다(-p=에 지시를 붙여 쓴다. 띄우면 다음 플래그를 지시로 읽는다).`
       : `Agent 도구(subagent_type executor, model "${claudeAlias(model)}", effort "${s.implementEffort}")에게 맡긴다.`
   return [
     `[페어 모드] 너는 오케스트레이터다. 조사·설계·판단·검토는 직접 하고, 코드 구현(파일 편집)은 직접 하지 말고 구현 담당(${agent} · ${model} · ${s.implementEffort})에게 위임한다.`,
@@ -82,19 +87,31 @@ export function promptContext(s) {
   ].join('\n')
 }
 
-function verifierPrompt(s, request, result, status, diff) {
-  return [
-    '너는 코드 검증기다. 원래 요청과 구현 결과를 바탕으로 Git 변경 사항을 검증하라. 파일을 수정하지 마라.',
+export function verifierPrompt(s, request, result, status, diff, general = false) {
+  const head = general
+    ? [
+        '너는 응답 검증기다. 사용자의 원래 요청과 에이전트의 최종 응답을 보고 응답을 검증하라. 파일을 수정하지 마라.',
+        '점검: 요청에 실제로 답했는가, 빠뜨린 요청이 있는가, 사실·수치·경로·명령이 틀리지 않았는가(필요하면 파일을 읽어 대조), 위험하거나 되돌릴 수 없는 지시를 확인 없이 했는가. 코드 변경이 함께 있으면 그 diff도 같은 기준으로 본다.'
+      ]
+    : ['너는 코드 검증기다. 원래 요청과 구현 결과를 바탕으로 Git 변경 사항을 검증하라. 파일을 수정하지 마라.']
+  const lines = [
+    ...head,
     s.allowTests ? '필요하면 관련 테스트를 실행해도 된다(파일 수정·커밋·배포 금지).' : '테스트·빌드 명령은 실행하지 마라.',
     '첫 줄에는 반드시 `VERDICT: PASS` 또는 `VERDICT: REVISE`를 출력하라.',
-    '실제 버그·동작 깨짐·치명적 오류·보안 위반이 있을 때만 REVISE를 선택하라. 사소한 스타일 문제나 개선 제안은 PASS로 처리하라.',
-    '핵심 근거만 `path:line: 문제. 고칠 방법.` 형식으로 한 줄씩 한국어로 작성하라.',
+    general
+      ? '실제 사실 오류·요청 누락·동작 깨짐·보안 위반이 있을 때만 REVISE를 선택하라. 문체·사소한 개선 제안은 PASS로 처리하라.'
+      : '실제 버그·동작 깨짐·치명적 오류·보안 위반이 있을 때만 REVISE를 선택하라. 사소한 스타일 문제나 개선 제안은 PASS로 처리하라.',
+    general ? '핵심 근거만 `위치: 문제. 고칠 방법.` 형식으로 한 줄씩 한국어로 작성하라.' : '핵심 근거만 `path:line: 문제. 고칠 방법.` 형식으로 한 줄씩 한국어로 작성하라.',
     '',
     '원래 요청:',
     request,
     '',
-    '구현 결과:',
-    result,
+    general ? '최종 응답:' : '구현 결과:',
+    result
+  ]
+  if (general && !diff.trim()) return lines.join('\n')
+  return [
+    ...lines,
     '',
     'git status --short:',
     status,
@@ -105,13 +122,18 @@ function verifierPrompt(s, request, result, status, diff) {
   ].join('\n')
 }
 
-// 검증기 명령. codex는 allowTests와 무관하게 항상 읽기 전용.
-export function verifierCommand(s) {
+// 검증기 명령. codex는 allowTests와 무관하게 항상 읽기 전용, antigravity는 plan 모드(편집 없음).
+// agy -p는 stdin을 읽지 않아 프롬프트를 인자로 넘긴다(prompt 인자: 최대 MAX_DIFF+α ≈ 160KB, macOS ARG_MAX 1MB 안).
+export function verifierCommand(s, prompt = '') {
+  if (s.verifier.agent === 'antigravity') {
+    return ['agy', ['--mode', 'plan', '--model', s.verifier.model, '--effort', s.effort, '--print-timeout', '530s', `-p=${prompt}`]]
+  }
   if (s.verifier.agent === 'codex') {
     return ['codex', ['exec', '-m', s.verifier.model, '-s', 'read-only',
       '-c', `model_reasoning_effort="${s.effort}"`, '--skip-git-repo-check', '-']]
   }
-  const args = ['-p', '--model', s.verifier.model, '--effort', s.effort,
+  // 사용자 전역 훅(Stop 훅 등)이 검증기 세션에서 돌면 회송 답이 검증 결과를 덮는다 → 검증기에서는 훅을 끈다.
+  const args = ['-p', '--model', s.verifier.model, '--effort', s.effort, '--settings', '{"disableAllHooks":true}',
     '--permission-mode', 'dontAsk', '--disallowedTools', 'Write,Edit,NotebookEdit',
     '--allowedTools', 'Read', 'Glob', 'Grep', 'Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git show:*)']
   if (s.allowTests) args.push('Bash(npm test:*)', 'Bash(npm run test:*)', 'Bash(npx jest:*)', 'Bash(npx tsc:*)', 'Bash(pytest:*)')
@@ -120,8 +142,8 @@ export function verifierCommand(s) {
 
 function runVerifier(s, root, prompt) {
   const env = { ...process.env, PAIR_MODE_VERIFIER: '1' }
-  const [cmd, args] = verifierCommand(s)
-  return sh(cmd, args, { cwd: root, env, input: prompt, timeout: 540_000 })
+  const [cmd, args] = verifierCommand(s, prompt)
+  return sh(cmd, args, { cwd: root, env, input: s.verifier.agent === 'antigravity' ? '' : prompt, timeout: 540_000 })
 }
 
 // 검증기가 규칙 문구를 먼저 따라 쓰는 경우가 있어 마지막 VERDICT를 채택한다.
@@ -184,39 +206,46 @@ async function main() {
   if (kind === 'verify') return verifyManual() // stdin 읽지 않음, state 미기록
   let input = {}
   try { input = JSON.parse(readFileSync(0, 'utf8') || '{}') } catch {}
-  const root = gitRoot(input.cwd || process.cwd())
-  const s = loadSettings(root)
+  const cwd = input.cwd || process.cwd()
+  const root = gitRoot(cwd)
+  // Git 밖 폴더 워크스페이스는 패널이 폴더 경로로 저장한다 → 그 경로로 찾는다.
+  const s = loadSettings(root ?? cwd)
+  const general = s.verifyScope === 'general'
+  const verifying = s.mode === 'pair' && s.autoVerify && (root || general)
   const stateFile = join(STATE_DIR, `${input.session_id || 'nosession'}.json`)
+  const hash = (text) => createHash('sha1').update(text).digest('hex')
 
   if (kind === 'prompt') {
     const ctx = promptContext(s)
     if (ctx) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: ctx } }))
-    if (s.mode === 'pair' && s.autoVerify && root) {
-      const start = createHash('sha1').update(snapshot(root)).digest('hex')
+    if (verifying) {
+      const start = hash(root ? snapshot(root) : '')
       const prompt = typeof input.prompt === 'string' ? input.prompt.slice(0, MAX_CONTEXT) : ''
       mkdirSync(STATE_DIR, { recursive: true })
       writeFileSync(stateFile, JSON.stringify({ start, prompt, at: Date.now() }))
     }
     return
   }
-  if (kind !== 'stop' || s.mode !== 'pair' || !s.autoVerify || !root) return
+  if (kind !== 'stop' || !verifying) return
   if (input.stop_hook_active) return // 회송받은 턴: 1회 제한
 
-  const current = snapshot(root)
-  const start = createHash('sha1').update(current).digest('hex')
+  const current = root ? snapshot(root) : ''
+  const start = hash(current)
   let state
   try { state = JSON.parse(readFileSync(stateFile, 'utf8')) } catch {}
-  if (state?.start === start || (!state?.start && !current.trim())) return
+  const changed = state?.start ? state.start !== start : Boolean(current.trim())
+  if (!general && !changed) return
 
-  const { status, diff } = splitSnapshot(current)
-  const request = state?.prompt ?? ''
   const result = (input.last_assistant_message || lastAssistantText(input.transcript_path)).slice(0, MAX_CONTEXT)
-  const prompt = verifierPrompt(s, request, result, status, diff)
+  if (general && !changed && !result.trim()) return // 응답도 변경도 없는 턴
+  const { status, diff } = changed ? splitSnapshot(current) : { status: '', diff: '' }
+  const request = state?.prompt ?? ''
+  const prompt = verifierPrompt(s, request, result, status, diff, general)
   mkdirSync(STATE_DIR, { recursive: true })
   writeFileSync(stateFile, JSON.stringify({ start, prompt: request, at: Date.now() }))
 
   let report
-  try { report = runVerifier(s, root, prompt) } catch (e) {
+  try { report = runVerifier(s, root ?? cwd, prompt) } catch (e) {
     process.stdout.write(JSON.stringify({ systemMessage: `자동 검증 실패: ${String(e.message || e).slice(0, 300)}` }))
     return
   }

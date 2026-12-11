@@ -49,3 +49,21 @@ test('스킬 section renders 자동/수동 labels', async () => {
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
+
+test('검증 범위 section saves General scope', async () => {
+  let saved: unknown = null
+  const state = { root: '/repo/ws', name: 'ws', settings: { ...DEFAULTS, mode: 'pair' as const, autoVerify: true } }
+  const host = mockHost({
+    requests: {
+      'pair.get': () => state,
+      'pair.set': (input) => ((saved = input), { ...state, settings: input.settings })
+    }
+  })
+  const view = await mount(panel, { host })
+  await view.toggle({ label: '검증 범위' })
+  await view.select({ label: '범위' }, 'general')
+  assert.equal((saved as { settings: { verifyScope: string } } | null)?.settings.verifyScope, 'general')
+  assert.ok(view.find({ text: '모든 턴의 응답을 점검해 오류를 메인에게 1회 돌려보냅니다.' }), 'general hint drawn')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})

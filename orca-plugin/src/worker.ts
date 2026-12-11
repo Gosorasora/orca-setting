@@ -16,7 +16,8 @@ export const DEFAULTS: PairSettings = {
   verifier: { agent: 'claude', model: 'claude-sonnet-5-5' },
   effort: 'medium',
   allowTests: false,
-  recipient: 'agent'
+  recipient: 'agent',
+  verifyScope: 'code'
 }
 
 type FileShape = { default?: Partial<PairSettings>; workspaces?: Record<string, Partial<PairSettings>> }
@@ -41,12 +42,20 @@ export function save(root: string, settings: PairSettings, file = SETTINGS_FILE)
   writeFileSync(file, JSON.stringify(all, null, 2))
 }
 
-async function focused(orca: OrcaWorkerApi): Promise<{ root: string | null; name: string }> {
+/** CLI --worktree 선택자. 같은 경로에 폴더 워크스페이스가 여럿이면 path:는 selector_ambiguous로 실패하므로 ID를 쓴다. */
+export function selectorFor(id: string, kind: string, path: string): string {
+  if (id.includes('::')) return `id:${id}`
+  if (id.startsWith('folder:')) return id
+  if (kind === 'folder') return `folder:${id}`
+  return `path:${path}`
+}
+
+async function focused(orca: OrcaWorkerApi): Promise<{ root: string | null; name: string; selector: string | null }> {
   const ctx = await orca.host.call('workspace.readContext')
-  if (!ctx?.workspaceId) return { root: null, name: '' }
+  if (!ctx?.workspaceId) return { root: null, name: '', selector: null }
   const { workspaces } = await orca.host.call('workspace.list')
   const row = workspaces.find((w) => w.id === ctx.workspaceId)
-  return { root: row?.path ?? null, name: ctx.displayName }
+  return { root: row?.path ?? null, name: ctx.displayName, selector: row ? selectorFor(row.id, row.kind, row.path) : null }
 }
 
 const ID_RE = /^[0-9a-f-]{36}$/i
@@ -76,9 +85,19 @@ export function defaultConfigDirs(): string[] {
   return [join(homedir(), '.claude'), ...rest]
 }
 
+/** Orca CLI는 실패해도 stdout에 JSON 오류를 낸다. 「Command failed」 대신 그 메시지를 올린다. */
 function run(cmd: string, args: string[]): Promise<{ stdout: string }> {
   return new Promise((resolve, reject) =>
-    execFile(cmd, args, { maxBuffer: 16 * 1024 * 1024, timeout: 30000 }, (err, stdout) => (err ? reject(err) : resolve({ stdout })))
+    execFile(cmd, args, { maxBuffer: 16 * 1024 * 1024, timeout: 30000 }, (err, stdout) => {
+      if (!err) return resolve({ stdout })
+      let msg = ''
+      try {
+        msg = JSON.parse(stdout)?.error?.message ?? ''
+      } catch {
+        // JSON 아님 — 원래 오류
+      }
+      reject(msg ? new Error(`${args.slice(0, 2).join(' ')}: ${msg}`) : err)
+    })
   )
 }
 
@@ -238,12 +257,12 @@ export default function activate(orca: OrcaWorkerApi): void {
   const file = process.env.PAIR_MODE_SETTINGS || SETTINGS_FILE
   orca.panels.handle('pair.get', async (): Promise<PairState> => {
     const f = await focused(orca)
-    return { ...f, settings: settingsFor(f.root, file) }
+    return { root: f.root, name: f.name, settings: settingsFor(f.root, file) }
   })
   orca.panels.handle('pair.set', async ({ root, settings }): Promise<PairState> => {
     save(root, settings, file)
     const f = await focused(orca)
-    return { ...f, root, settings: settingsFor(root, file) }
+    return { root, name: f.name, settings: settingsFor(root, file) }
   })
 
   const dirs = () => (process.env.PAIR_MODE_CONFIG_DIRS ? process.env.PAIR_MODE_CONFIG_DIRS.split(':') : defaultConfigDirs())
@@ -292,9 +311,9 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   const CHAT_ORDER = ['working', 'waiting', 'blocked']
   orca.panels.handle('chats.list', async (): Promise<{ chats: ChatRow[] }> => {
-    const { root } = await focused(orca)
-    if (!root) return { chats: [] }
-    const { stdout } = await run(cli(), ['agent', 'list', '--worktree', `path:${root}`, '--json'])
+    const { selector } = await focused(orca)
+    if (!selector) return { chats: [] }
+    const { stdout } = await run(cli(), ['agent', 'list', '--worktree', selector, '--json'])
     const parsed = JSON.parse(stdout) as { result?: { agents?: Record<string, unknown>[] }; agents?: Record<string, unknown>[] }
     const rows = parsed.result?.agents ?? parsed.agents ?? []
     const rank = (c: ChatRow) => (CHAT_ORDER.includes(c.state) ? 0 : 1)

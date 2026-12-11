@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import * as main from './worker'
-import { findConfigDir } from './worker'
+import { findConfigDir, selectorFor } from './worker'
 
 test('reads defaults for the focused workspace and saves per path', async () => {
   const file = join(mkdtempSync(join(tmpdir(), 'pm-')), 'settings.json')
@@ -196,5 +196,35 @@ test('skill origin rules 1-6 and override file', async () => {
   assert.deepEqual(saved, { owners: ['me'], mine: ['forced-mine', 'forced-down'], downloaded: ['plain'] })
   await assert.rejects(worker.request('skill.setOrigin', { name: 'a b', origin: 'mine' }))
   for (const k of ['PAIR_MODE_CLAUDE_HOME', 'PAIR_MODE_AGENTS_HOME', 'PAIR_MODE_NPM_ROOT', 'PAIR_MODE_SKILL_ORIGINS']) delete process.env[k]
+  await worker.deactivate()
+})
+
+test('selectorFor: exact ids beat path (same-path folder workspaces are ambiguous)', () => {
+  assert.equal(selectorFor('repo1::/a/b', 'worktree', '/a/b'), 'id:repo1::/a/b')
+  assert.equal(selectorFor('folder:f1', 'folder', '/a'), 'folder:f1')
+  assert.equal(selectorFor('f1', 'folder', '/a'), 'folder:f1')
+  assert.equal(selectorFor('w1', 'worktree', '/a'), 'path:/a')
+})
+
+test('chats.list passes the exact workspace selector and surfaces CLI JSON errors', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cli-'))
+  const bin = join(dir, 'orca')
+  const argsFile = join(dir, 'args')
+  writeFileSync(bin, `#!/bin/sh\necho "$@" > ${argsFile}\necho '{"ok":false,"error":{"message":"More than one workspace matches"}}'\nexit 1\n`, { mode: 0o755 })
+  process.env.ORCA_CLI_COMMAND = bin
+  const host = mockHost({
+    capabilities: ['workspace:read', 'terminal:send'],
+    results: {
+      'workspace.readContext': { workspaceId: 'folder:f2', branch: '', displayName: 'krjp', terminals: [] },
+      'workspace.list': { workspaces: [
+        { id: 'folder:f1', kind: 'folder', name: 'a', path: '/same', branch: null, hostId: null },
+        { id: 'folder:f2', kind: 'folder', name: 'krjp', path: '/same', branch: null, hostId: null }
+      ], truncated: false }
+    }
+  })
+  const worker = await mountWorker(main, { host })
+  await assert.rejects(worker.request('chats.list'), /agent list: More than one workspace matches/)
+  assert.equal(readFileSync(argsFile, 'utf8').trim(), 'agent list --worktree folder:f2 --json')
+  delete process.env.ORCA_CLI_COMMAND
   await worker.deactivate()
 })

@@ -1,5 +1,5 @@
 // 패널 <-> 워커 계약. 설정 모양은 scripts/hook.mjs 의 DEFAULTS와 같다.
-export type Agent = 'claude' | 'codex'
+export type Agent = 'claude' | 'codex' | 'antigravity'
 export type PairSettings = {
   mode: 'pair' | 'solo'
   implementer: { agent: Agent; model: string }
@@ -9,6 +9,8 @@ export type PairSettings = {
   effort: 'low' | 'medium' | 'high' | 'max'
   allowTests: boolean
   recipient: 'agent' | 'user'
+  /** code = Git 변경이 있는 턴만, general = 모든 턴의 응답(변경이 있으면 diff 포함) */
+  verifyScope: 'code' | 'general'
 }
 export type PairState = { root: string | null; name: string; settings: PairSettings }
 
