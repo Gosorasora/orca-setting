@@ -233,6 +233,22 @@ export default function Panel() {
         ]}
         onChange={(v) => change({ mode: v as PairSettings['mode'] })}
       />
+      <RadioGroup
+        label="사용 범위"
+        orientation="horizontal"
+        value={s.verifyScope}
+        disabled={!pair}
+        options={[
+          { value: 'general', label: 'General' },
+          { value: 'code', label: 'Coding' }
+        ]}
+        onChange={(v) => change({ verifyScope: v as PairSettings['verifyScope'] })}
+      />
+      <Text muted size="xs">
+        {s.verifyScope === 'general'
+          ? 'General: 질문 답변·문서·조사까지 모든 턴을 검증합니다(Git 밖 폴더 포함, 바뀐 코드가 있으면 함께). 턴마다 검증기를 불러 느리고 비용이 듭니다.'
+          : 'Coding: 코드가 바뀐 턴만 diff를 검증합니다.'}
+      </Text>
       {pair ? (
         <>
         <Field label="구현 담당" description="메인(오케스트레이터)은 조사·설계·검토만 하고 코드 편집은 여기에 위임">
@@ -258,25 +274,7 @@ export default function Panel() {
       ) : null}
       <Separator />
       <Switch label={s.autoVerify ? '자동 검증: 켜짐' : '자동 검증: 꺼짐 (수동)'} checked={s.autoVerify} disabled={!pair} onChange={(v) => change({ autoVerify: v })} />
-      <Text muted size="xs">
-        {s.verifyScope === 'general' ? '모든 턴의 응답을 점검해 오류를 메인에게 1회 돌려보냅니다.' : '코드가 바뀐 턴만 점검해 버그를 메인에게 1회 돌려보냅니다.'}
-      </Text>
-      <Collapsible title="검증 범위">
-        <Stack gap="xs">
-          <RadioGroup
-            label="범위"
-            orientation="horizontal"
-            value={s.verifyScope}
-            disabled={!pair}
-            options={[
-              { value: 'code', label: 'Code' },
-              { value: 'general', label: 'General' }
-            ]}
-            onChange={(v) => change({ verifyScope: v as PairSettings['verifyScope'] })}
-          />
-          <Text muted size="xs">Code: Git 변경이 있는 턴만 diff를 검증합니다. General: 질문 답변·문서·조사까지 모든 턴의 응답을 검증합니다(Git 밖 폴더 포함, 바뀐 코드가 있으면 함께). 턴마다 검증기를 부르므로 느리고 비용이 듭니다.</Text>
-        </Stack>
-      </Collapsible>
+      <Text muted size="xs">턴이 끝나면 검증기가 「사용 범위」대로 점검하고, 문제가 있으면 메인에게 1회 돌려보냅니다.</Text>
       <Field label="검증기">
         <Row gap="xs" align="center">
           {agentLogo(s.verifier.agent)}
