@@ -19,6 +19,24 @@ test('pair mode shows implementer effort and saves it', async () => {
   await view.unmount()
 })
 
+test('verifier effort lists what the model accepts (xhigh, ultra) and saves it', async () => {
+  let saved: unknown = null
+  const state = { root: '/repo/ws', name: 'ws', settings: { ...DEFAULTS, mode: 'pair' as const, verifier: { agent: 'codex' as const, model: 'gpt-6.3-astra' } } }
+  const host = mockHost({
+    requests: {
+      'pair.get': () => state,
+      'pair.set': (input) => ((saved = input), { ...state, settings: input.settings }),
+      'models.list': ({ agent }) => ({ models: agent === 'codex' ? [{ value: 'gpt-6.3-astra', label: 'GPT-6.3-Astra', efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] }] : [] })
+    }
+  })
+  const view = await mount(panel, { host })
+  assert.ok(view.find({ label: '검증 모델' }), 'model select still drawn when options carry efforts')
+  await view.select({ label: '검증 추론 강도' }, 'ultra')
+  assert.equal((saved as { settings: { effort: string } } | null)?.settings.effort, 'ultra')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
 const base = { root: '/repo/ws', name: 'ws', settings: DEFAULTS }
 test('세션 분할 section renders with new labels', async () => {
   const requests = {

@@ -230,9 +230,10 @@ test('chats.list passes the exact workspace selector and surfaces CLI JSON error
 })
 
 test('parseModels reads orca agent models --json', () => {
-  const out = JSON.stringify({ ok: true, result: { agent: 'codex', models: [{ id: 'gpt-6.3-astra', label: 'GPT-6.3-Astra' }, { id: 'x' }] } })
+  const efforts = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'].map((value) => ({ value, label: value }))
+  const out = JSON.stringify({ ok: true, result: { agent: 'codex', models: [{ id: 'gpt-6.3-astra', label: 'GPT-6.3-Astra', efforts }, { id: 'x', efforts: [] }] } })
   assert.deepEqual(main.parseModels(out), [
-    { value: 'gpt-6.3-astra', label: 'GPT-6.3-Astra' },
+    { value: 'gpt-6.3-astra', label: 'GPT-6.3-Astra', efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] },
     { value: 'x', label: 'x' }
   ])
 })
