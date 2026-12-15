@@ -184,8 +184,19 @@ async function refreshModels(): Promise<void> {
 
 /** 저장된 모델이 목록에서 빠져도 선택값이 비지 않게 붙여 둔다. */
 function modelOptions(agent: Agent, current: string): ModelOption[] {
-  const list = read(models)[agent]
+  // Select는 value·label 말고 다른 키가 있으면 옵션을 버린다 → efforts는 떼고 넘긴다.
+  const list = read(models)[agent].map(({ value, label }) => ({ value, label }))
   return list.some((m) => m.value === current) ? list : [...list, { value: current, label: `${current} (목록에 없음)` }]
+}
+
+const EFFORTS = ['low', 'medium', 'high', 'max']
+const EFFORT_LABELS: Record<string, string> = { low: 'Low', medium: 'Med', high: 'High', xhigh: 'XHigh', max: 'Max', ultra: 'Ultra', persistent: 'Persistent' }
+
+/** 그 모델이 받는 추론 강도. 목록에 없으면 기본 4단계, 저장값이 빠지면 붙여 둔다. */
+export function effortOptions(agent: Agent, model: string, current: string): ModelOption[] {
+  const list = read(models)[agent].find((m) => m.value === model)?.efforts ?? EFFORTS
+  const values = list.includes(current) ? list : [...list, current]
+  return values.map((v) => ({ value: v, label: (EFFORT_LABELS[v] ?? v) + (list.includes(v) ? '' : ' (지원 안 함)') }))
 }
 
 async function refresh(): Promise<void> {
@@ -282,13 +293,8 @@ export default function Panel() {
           label="구현 추론 강도"
           orientation="horizontal"
           value={s.implementEffort}
-          options={[
-            { value: 'low', label: 'Low' },
-            { value: 'medium', label: 'Med' },
-            { value: 'high', label: 'High' },
-            { value: 'max', label: 'Max' }
-          ]}
-          onChange={(v) => change({ implementEffort: v as PairSettings['implementEffort'] })}
+          options={effortOptions(s.implementer.agent, s.implementer.model, s.implementEffort)}
+          onChange={(v) => change({ implementEffort: v })}
         />
         </>
       ) : null}
@@ -307,13 +313,8 @@ export default function Panel() {
         orientation="horizontal"
         value={s.effort}
         disabled={!pair}
-        options={[
-          { value: 'low', label: 'Low' },
-          { value: 'medium', label: 'Med' },
-          { value: 'high', label: 'High' },
-          { value: 'max', label: 'Max' }
-        ]}
-        onChange={(v) => change({ effort: v as PairSettings['effort'] })}
+        options={effortOptions(s.verifier.agent, s.verifier.model, s.effort)}
+        onChange={(v) => change({ effort: v })}
       />
       <Switch label="테스트 실행 허용" checked={s.allowTests} disabled={!pair} onChange={(v) => change({ allowTests: v })} />
       <Text muted size="xs">검증할 때 코드만 읽지 않고 테스트(npm test 등)도 직접 돌려 봅니다.</Text>

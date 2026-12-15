@@ -77,7 +77,7 @@ claude plugin install pair-mode@orca-setting
 
 1. Open the "에이전트 설정" (Agent Settings) panel in Orca's right sidebar. The current workspace name is shown at the top; settings are saved per workspace and apply from the next message.
 2. **Mode**: "페어" (pair) makes the main Claude research, design and review only, delegating code edits to the implementer. "단독" (solo) lets the main session do everything.
-3. **Implementer / effort**: pick the agent (Claude, Codex or Antigravity), model and effort (Low–Max) that writes the code.
+3. **Implementer / effort**: pick the agent (Claude, Codex or Antigravity), model and effort that writes the code; the effort list is whatever Orca reports for that model (e.g. Low–Ultra and Persistent for GPT-6.3-Astra).
 4. **Auto verify**: when on, the verifier checks the changed code at the end of every turn that changed code. When off, type `/verify` in the chat whenever you want a check.
    - **Usage scope** (right under Mode): "Coding" checks only turns that changed Git state (default). "General" checks the final answer of every turn — questions, docs, research — also in non-Git folder workspaces, with the diff when code changed. It calls the verifier every turn, so it is slower and costs more.
 5. **Verifier / effort**: preferably a different model from the implementer (e.g. Claude implements, Codex verifies).

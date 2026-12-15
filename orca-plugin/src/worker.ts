@@ -253,8 +253,11 @@ export function listSkills(home: string, root: string | null): SkillRow[] {
 
 /** `orca agent models --json` 출력에서 선택지만 뽑는다. */
 export function parseModels(stdout: string): ModelOption[] {
-  const models: { id: string; label?: string }[] = JSON.parse(stdout)?.result?.models ?? []
-  return models.map((m) => ({ value: m.id, label: m.label || m.id }))
+  const models: { id: string; label?: string; efforts?: { value: string }[] }[] = JSON.parse(stdout)?.result?.models ?? []
+  return models.map((m) => {
+    const efforts = (m.efforts ?? []).map((e) => e.value)
+    return efforts.length ? { value: m.id, label: m.label || m.id, efforts } : { value: m.id, label: m.label || m.id }
+  })
 }
 
 const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`

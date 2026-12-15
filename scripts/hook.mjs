@@ -24,10 +24,10 @@ const MAX_CONTEXT = 4_000
 export const DEFAULTS = {
   mode: 'solo', // pair | solo
   implementer: { agent: 'claude', model: 'claude-sonnet-5-5' },
-  implementEffort: 'medium', // low | medium | high | max
+  implementEffort: 'medium', // 모델이 받는 값(orca agent models 의 efforts)
   autoVerify: false,
   verifier: { agent: 'claude', model: 'claude-sonnet-5-5' },
-  effort: 'medium', // low | medium | high | max
+  effort: 'medium', // 모델이 받는 값(orca agent models 의 efforts)
   allowTests: false,
   recipient: 'agent', // agent = 메인 에이전트에 회송 | user = 사용자에게만 표시
   verifyScope: 'code' // code = Git 변경 턴만 | general = 모든 턴의 응답

@@ -3,10 +3,11 @@ export type Agent = 'claude' | 'codex' | 'antigravity'
 export type PairSettings = {
   mode: 'pair' | 'solo'
   implementer: { agent: Agent; model: string }
-  implementEffort: 'low' | 'medium' | 'high' | 'max'
+  /** 모델이 받는 값 그대로(`orca agent models`의 efforts: low…xhigh·max·ultra 등). */
+  implementEffort: string
   autoVerify: boolean
   verifier: { agent: Agent; model: string }
-  effort: 'low' | 'medium' | 'high' | 'max'
+  effort: string
   allowTests: boolean
   recipient: 'agent' | 'user'
   /** code = Git 변경이 있는 턴만, general = 모든 턴의 응답(변경이 있으면 diff 포함) */
@@ -14,7 +15,8 @@ export type PairSettings = {
 }
 export type PairState = { root: string | null; name: string; settings: PairSettings }
 
-export type ModelOption = { value: string; label: string }
+/** efforts: 그 모델이 받는 추론 강도. 없으면 패널이 기본 4단계를 보인다. */
+export type ModelOption = { value: string; label: string; efforts?: string[] }
 
 export type SessionRow = { sessionId: string; title: string; updatedAt: number; running: boolean }
 
