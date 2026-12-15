@@ -1,5 +1,5 @@
 // 「에이전트 설정」 패널: 포커스된 워크스페이스의 페어 모드 설정을 고른다.
-import { atom, Box, Button, Callout, Collapsible, env, Field, Image, Input, on, plugin, RadioGroup, read, Row, Select, Separator, set, Stack, Switch, Text, type PanelContext } from 'orca'
+import { atom, Box, Button, Callout, Collapsible, env, Field, Image, Input, on, plugin, RadioGroup, read, Row, Select, Separator, set, Slider, Stack, Switch, Text, type PanelContext } from 'orca'
 import type { Agent, ModelOption, PairSettings, PairState, ChatRow, SessionRow, SkillOrigin, SkillRow } from './protocol'
 
 const MODELS: Record<Agent, ModelOption[]> = {
@@ -193,6 +193,18 @@ const EFFORTS = ['low', 'medium', 'high', 'max']
 const EFFORT_LABELS: Record<string, string> = { low: 'Low', medium: 'Med', high: 'High', xhigh: 'XHigh', max: 'Max', ultra: 'Ultra', persistent: 'Persistent' }
 
 /** 그 모델이 받는 추론 강도. 목록에 없으면 기본 4단계, 저장값이 빠지면 붙여 둔다. */
+/** 추론 강도 슬라이더: 칸 번호로 움직이고, 고른 단계 이름과 양 끝을 아래에 적는다. */
+function EffortSlider(p: { label: string; options: ModelOption[]; value: string; disabled?: boolean; onChange: (v: string) => void }) {
+  const i = Math.max(0, p.options.findIndex((o) => o.value === p.value))
+  const ends = `${p.options[0]?.label} ~ ${p.options[p.options.length - 1]?.label}`
+  return (
+    <Field label={p.label} description={`${p.options[i]?.label}  (${ends})`}>
+      <Slider label={p.label} labelHidden min={0} max={p.options.length - 1} step={1} value={i} disabled={p.disabled}
+        onChange={(n) => p.options[n] && p.onChange(p.options[n].value)} />
+    </Field>
+  )
+}
+
 export function effortOptions(agent: Agent, model: string, current: string): ModelOption[] {
   const list = read(models)[agent].find((m) => m.value === model)?.efforts ?? EFFORTS
   const values = list.includes(current) ? list : [...list, current]
@@ -289,9 +301,8 @@ export default function Panel() {
             <Select label="구현 모델" labelHidden value={s.implementer.model} options={modelOptions(s.implementer.agent, s.implementer.model)} onChange={(v) => change({ implementer: { ...s.implementer, model: v } })} />
           </Row>
         </Field>
-        <RadioGroup
+        <EffortSlider
           label="구현 추론 강도"
-          orientation="horizontal"
           value={s.implementEffort}
           options={effortOptions(s.implementer.agent, s.implementer.model, s.implementEffort)}
           onChange={(v) => change({ implementEffort: v })}
@@ -308,9 +319,8 @@ export default function Panel() {
           <Select label="검증 모델" labelHidden value={s.verifier.model} options={modelOptions(s.verifier.agent, s.verifier.model)} disabled={!pair} onChange={(v) => change({ verifier: { ...s.verifier, model: v } })} />
         </Row>
       </Field>
-      <RadioGroup
+      <EffortSlider
         label="검증 추론 강도"
-        orientation="horizontal"
         value={s.effort}
         disabled={!pair}
         options={effortOptions(s.verifier.agent, s.verifier.model, s.effort)}

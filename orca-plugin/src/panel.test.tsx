@@ -13,7 +13,7 @@ test('pair mode shows implementer effort and saves it', async () => {
   })
   const view = await mount(panel, { host })
   assert.ok(view.find({ label: '구현 추론 강도' }), 'implementer effort radio drawn')
-  await view.select({ label: '구현 추론 강도' }, 'high')
+  await view.slide({ label: '구현 추론 강도' }, 2) // low, medium, high, max → high
   assert.equal((saved as { settings: { implementEffort: string } } | null)?.settings.implementEffort, 'high')
   assert.deepEqual(view.errors, [])
   await view.unmount()
@@ -31,7 +31,7 @@ test('verifier effort lists what the model accepts (xhigh, ultra) and saves it',
   })
   const view = await mount(panel, { host })
   assert.ok(view.find({ label: '검증 모델' }), 'model select still drawn when options carry efforts')
-  await view.select({ label: '검증 추론 강도' }, 'ultra')
+  await view.slide({ label: '검증 추론 강도' }, 5) // low…max, ultra → ultra
   assert.equal((saved as { settings: { effort: string } } | null)?.settings.effort, 'ultra')
   assert.deepEqual(view.errors, [])
   await view.unmount()
