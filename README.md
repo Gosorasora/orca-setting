@@ -118,7 +118,7 @@ Git 저장소가 아닌 폴더 워크스페이스는 폴더 경로가 키입니�
 
 ## 한계와 알려진 점
 
-- 모델 목록은 패널에 고정돼 있습니다. 새 모델은 `orca-plugin/src/panel.tsx`의 `MODELS`에 추가하세요.
+- 모델 목록은 패널이 열릴 때 `orca agent models --agent <id>`로 받아옵니다. Orca가 새 모델을 알면 패널에도 바로 나옵니다. CLI가 실패하면 `orca-plugin/src/panel.tsx`의 `MODELS`(대체 목록)를 씁니다.
 - 자동 검증은 코드가 바뀐 턴에만 돌고, 회송은 1회입니다.
 - 스킬 분류는 휴리스틱입니다. 틀리면 패널의 「내가 만든 스킬」 스위치로 고칩니다.
 - `orca agent send`와 세션 분할은 Orca CLI가 `/Applications/Orca.app`에 있다고 가정합니다(`ORCA_CLI_COMMAND`로 바꿀 수 있음).

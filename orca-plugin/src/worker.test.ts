@@ -228,3 +228,11 @@ test('chats.list passes the exact workspace selector and surfaces CLI JSON error
   delete process.env.ORCA_CLI_COMMAND
   await worker.deactivate()
 })
+
+test('parseModels reads orca agent models --json', () => {
+  const out = JSON.stringify({ ok: true, result: { agent: 'codex', models: [{ id: 'gpt-6.3-astra', label: 'GPT-6.3-Astra' }, { id: 'x' }] } })
+  assert.deepEqual(main.parseModels(out), [
+    { value: 'gpt-6.3-astra', label: 'GPT-6.3-Astra' },
+    { value: 'x', label: 'x' }
+  ])
+})
