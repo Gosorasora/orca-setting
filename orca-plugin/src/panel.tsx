@@ -1,5 +1,5 @@
 // 「에이전트 설정」 패널: 포커스된 워크스페이스의 페어 모드 설정을 고른다.
-import { atom, Badge, Box, Button, Callout, Collapsible, env, Field, Image, Input, on, plugin, RadioGroup, read, Row, Select, Separator, set, Slider, Stack, Switch, Text, type PanelContext } from 'orca'
+import { atom, Box, Button, Callout, Collapsible, env, Field, Image, Input, on, plugin, RadioGroup, read, Row, Select, Separator, set, Slider, Stack, Switch, Text, type PanelContext } from 'orca'
 import type { Agent, ModelOption, PairSettings, PairState, ChatRow, SessionRow, SkillOrigin, SkillRow } from './protocol'
 
 const MODELS: Record<Agent, ModelOption[]> = {
@@ -192,18 +192,12 @@ function modelOptions(agent: Agent, current: string): ModelOption[] {
 const EFFORTS = ['low', 'medium', 'high', 'max']
 const EFFORT_LABELS: Record<string, string> = { low: 'Low', medium: 'Med', high: 'High', xhigh: 'XHigh', max: 'Max', ultra: 'Ultra', persistent: 'Pers' }
 
-const modelLabel = (agent: Agent, model: string) => read(models)[agent].find((m) => m.value === model)?.label ?? model
 
-/** 추론 강도 슬라이더. 위에 「모델 · 지금 단계」, 아래에 단계 눈금을 두고 지금 칸을 강조해 어디인지 보이게 한다. */
-function EffortSlider(p: { label: string; model: string; options: ModelOption[]; value: string; disabled?: boolean; onChange: (v: string) => void }) {
+/** 추론 강도 슬라이더. 아래 단계 눈금에서 지금 칸을 강조해 어디인지 보이게 한다. */
+function EffortSlider(p: { label: string; options: ModelOption[]; value: string; disabled?: boolean; onChange: (v: string) => void }) {
   const i = Math.max(0, p.options.findIndex((o) => o.value === p.value))
   return (
     <Field label={p.label}>
-      <Row gap="xs" align="center">
-        <Text weight="semibold">{p.model}</Text>
-        <Badge tone="accent">{p.options[i]?.label}</Badge>
-        <Text muted size="xs">{`${i + 1}/${p.options.length}`}</Text>
-      </Row>
       <Slider label={p.label} labelHidden min={0} max={p.options.length - 1} step={1} value={i} disabled={p.disabled}
         onChange={(n) => p.options[n] && p.onChange(p.options[n].value)} />
       <Row justify="between">
@@ -316,7 +310,6 @@ export default function Panel() {
         </Field>
         <EffortSlider
           label="구현 추론 강도"
-          model={modelLabel(s.implementer.agent, s.implementer.model)}
           value={s.implementEffort}
           options={effortOptions(s.implementer.agent, s.implementer.model, s.implementEffort)}
           onChange={(v) => change({ implementEffort: v })}
@@ -335,7 +328,6 @@ export default function Panel() {
       </Field>
       <EffortSlider
         label="검증 추론 강도"
-        model={modelLabel(s.verifier.agent, s.verifier.model)}
         value={s.effort}
         disabled={!pair}
         options={effortOptions(s.verifier.agent, s.verifier.model, s.effort)}

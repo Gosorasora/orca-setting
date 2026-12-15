@@ -33,7 +33,8 @@ test('verifier effort lists what the model accepts (xhigh, ultra) and saves it',
   assert.ok(view.find({ label: '검증 모델' }), 'model select still drawn when options carry efforts')
   await view.slide({ label: '검증 추론 강도' }, 5) // low…max, ultra → ultra
   assert.equal((saved as { settings: { effort: string } } | null)?.settings.effort, 'ultra')
-  assert.ok(view.find({ text: 'GPT-6.3-Astra' }) && view.find({ text: 'Ultra' }) && view.find({ text: '6/6' }), 'shows model, current step and position')
+  assert.ok(view.find({ text: 'Ultra' }), 'tick labels show the steps')
+  assert.equal(view.find({ text: '6/6' }), null, 'no position counter')
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
