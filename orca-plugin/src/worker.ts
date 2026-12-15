@@ -4,7 +4,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { ChatRow, PairSettings, PairState, SessionRow, SkillRow, SkillOrigin } from './protocol'
+import type { ChatRow, ModelOption, PairSettings, PairState, SessionRow, SkillRow, SkillOrigin } from './protocol'
 
 export const SETTINGS_FILE = join(homedir(), '.claude/pair-mode/settings.json')
 
@@ -251,6 +251,12 @@ export function listSkills(home: string, root: string | null): SkillRow[] {
   return all.filter((r) => !seen.has(r.name) && seen.add(r.name)).sort((a, b) => a.name.localeCompare(b.name))
 }
 
+/** `orca agent models --json` 출력에서 선택지만 뽑는다. */
+export function parseModels(stdout: string): ModelOption[] {
+  const models: { id: string; label?: string }[] = JSON.parse(stdout)?.result?.models ?? []
+  return models.map((m) => ({ value: m.id, label: m.label || m.id }))
+}
+
 const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
 
 export default function activate(orca: OrcaWorkerApi): void {
@@ -272,6 +278,10 @@ export default function activate(orca: OrcaWorkerApi): void {
     return ctx.workspaceId
   }
 
+  orca.panels.handle('models.list', async ({ agent }) => {
+    const { stdout } = await run(cli(), ['agent', 'models', '--agent', agent, '--json'])
+    return { models: parseModels(stdout) }
+  })
   orca.panels.handle('sessions.list', async (): Promise<{ sessions: SessionRow[] }> => {
     const { sessions } = await orca.host.call('agent.listSessions', { workspaceId: await workspaceId(), limit: 30 })
     // Orca 프로필 projects가 ~/.claude/projects 링크면 같은 세션이 두 번 온다 → 세션 ID로 한 번만.

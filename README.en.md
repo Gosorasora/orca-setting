@@ -113,7 +113,7 @@ Non-Git folder workspaces are keyed by the folder path.
 
 ## Limitations
 
-- The model list is hardcoded in the panel (`MODELS` in `orca-plugin/src/panel.tsx`).
+- The panel loads model choices from `orca agent models --agent <id>` when it opens, so new models appear as soon as Orca knows them. If the CLI fails it falls back to `MODELS` in `orca-plugin/src/panel.tsx`.
 - Auto verification runs only on turns that changed code; send-back is once.
 - Skill classification is heuristic; fix it with the panel's "my skill" switch.
 - Session split and `orca agent send` assume the Orca CLI at `/Applications/Orca.app` (override with `ORCA_CLI_COMMAND`).

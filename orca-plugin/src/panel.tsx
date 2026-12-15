@@ -1,9 +1,9 @@
 // 「에이전트 설정」 패널: 포커스된 워크스페이스의 페어 모드 설정을 고른다.
 import { atom, Box, Button, Callout, Collapsible, env, Field, Image, Input, on, plugin, RadioGroup, read, Row, Select, Separator, set, Stack, Switch, Text, type PanelContext } from 'orca'
-import type { Agent, PairSettings, PairState, ChatRow, SessionRow, SkillOrigin, SkillRow } from './protocol'
+import type { Agent, ModelOption, PairSettings, PairState, ChatRow, SessionRow, SkillOrigin, SkillRow } from './protocol'
 
-const MODELS: Record<Agent, { value: string; label: string }[]> = {
-  // ponytail: 고정 목록. 새 모델이 나오면 `orca agent models --agent <id>` 보고 추가.
+const MODELS: Record<Agent, ModelOption[]> = {
+  // 대체 목록. 패널이 열리면 `orca agent models`로 받아온 목록으로 바뀐다.
   claude: [
     { value: 'claude-fable-5-2', label: 'Claude Fable 5.2' },
     { value: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
@@ -11,6 +11,7 @@ const MODELS: Record<Agent, { value: string; label: string }[]> = {
     { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' }
   ],
   codex: [
+    { value: 'gpt-6.3-astra', label: 'GPT-6.3-Astra' },
     { value: 'gpt-6.2-astra', label: 'GPT-6.2-Astra' },
     { value: 'gpt-6.2-sol', label: 'GPT-6.2-Sol' },
     { value: 'gpt-6.1-sol', label: 'GPT-6.1-Sol' },
@@ -24,7 +25,7 @@ const MODELS: Record<Agent, { value: string; label: string }[]> = {
 }
 const DEFAULT_MODELS: Record<Agent, string> = {
   claude: 'claude-sonnet-5-5',
-  codex: 'gpt-6.2-sol',
+  codex: 'gpt-6.3-astra',
   antigravity: 'gemini-4-hydrogen'
 }
 const AGENTS = [
@@ -33,6 +34,7 @@ const AGENTS = [
   { value: 'antigravity', label: 'Antigravity (Gemini)' }
 ]
 
+const models = atom<Record<Agent, ModelOption[]>>(MODELS)
 const state = atom<PairState | null>(null)
 const error = atom<string | null>(null)
 
@@ -169,6 +171,23 @@ function Skills() {
   )
 }
 
+async function refreshModels(): Promise<void> {
+  for (const agent of Object.keys(MODELS) as Agent[]) {
+    try {
+      const { models: list } = await plugin.request('models.list', { agent })
+      if (list.length) set(models, { ...read(models), [agent]: list })
+    } catch {
+      // CLI 없음·실패: 대체 목록 유지
+    }
+  }
+}
+
+/** 저장된 모델이 목록에서 빠져도 선택값이 비지 않게 붙여 둔다. */
+function modelOptions(agent: Agent, current: string): ModelOption[] {
+  const list = read(models)[agent]
+  return list.some((m) => m.value === current) ? list : [...list, { value: current, label: `${current} (목록에 없음)` }]
+}
+
 async function refresh(): Promise<void> {
   try {
     set(state, await plugin.request('pair.get'))
@@ -211,6 +230,7 @@ export function setup(ctx: PanelContext): void {
   )
   void refresh()
   void refreshTools()
+  void refreshModels()
 }
 
 export default function Panel() {
@@ -255,7 +275,7 @@ export default function Panel() {
           <Row gap="xs" align="center">
             {agentLogo(s.implementer.agent)}
             <Select label="구현 에이전트" labelHidden value={s.implementer.agent} options={AGENTS} onChange={(v) => change({ implementer: pickAgent(v) })} />
-            <Select label="구현 모델" labelHidden value={s.implementer.model} options={MODELS[s.implementer.agent]} onChange={(v) => change({ implementer: { ...s.implementer, model: v } })} />
+            <Select label="구현 모델" labelHidden value={s.implementer.model} options={modelOptions(s.implementer.agent, s.implementer.model)} onChange={(v) => change({ implementer: { ...s.implementer, model: v } })} />
           </Row>
         </Field>
         <RadioGroup
@@ -279,7 +299,7 @@ export default function Panel() {
         <Row gap="xs" align="center">
           {agentLogo(s.verifier.agent)}
           <Select label="검증 에이전트" labelHidden value={s.verifier.agent} options={AGENTS} disabled={!pair} onChange={(v) => change({ verifier: pickAgent(v) })} />
-          <Select label="검증 모델" labelHidden value={s.verifier.model} options={MODELS[s.verifier.agent]} disabled={!pair} onChange={(v) => change({ verifier: { ...s.verifier, model: v } })} />
+          <Select label="검증 모델" labelHidden value={s.verifier.model} options={modelOptions(s.verifier.agent, s.verifier.model)} disabled={!pair} onChange={(v) => change({ verifier: { ...s.verifier, model: v } })} />
         </Row>
       </Field>
       <RadioGroup

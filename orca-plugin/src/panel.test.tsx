@@ -66,3 +66,18 @@ test('사용 범위 radio saves General scope', async () => {
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
+
+test('model list comes from models.list', async () => {
+  let saved = null as { settings: { verifier: { model: string } } } | null
+  const st = { root: '/repo/ws', name: 'ws', settings: { ...DEFAULTS, mode: 'pair' as const, verifier: { agent: 'codex' as const, model: 'gpt-6.2-sol' } } }
+  const requests = {
+    'pair.get': () => st,
+    'pair.set': (input: typeof saved) => ((saved = input), { ...st, settings: input!.settings }),
+    'models.list': ({ agent }: { agent: string }) => ({ models: agent === 'codex' ? [{ value: 'gpt-9-new', label: 'GPT-9 New' }] : [] })
+  }
+  const view = await mount(panel, { host: mockHost({ requests } as never) })
+  await view.select({ label: '검증 모델' }, 'gpt-9-new')
+  assert.equal(saved?.settings.verifier.model, 'gpt-9-new')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})

@@ -14,6 +14,8 @@ export type PairSettings = {
 }
 export type PairState = { root: string | null; name: string; settings: PairSettings }
 
+export type ModelOption = { value: string; label: string }
+
 export type SessionRow = { sessionId: string; title: string; updatedAt: number; running: boolean }
 
 export type SkillOrigin = 'mine' | 'downloaded'
@@ -26,6 +28,8 @@ declare module 'orca' {
     'pair.get': { output: PairState }
     /** 그 워크스페이스 설정을 저장한다. */
     'pair.set': { input: { root: string; settings: PairSettings }; output: PairState }
+    /** 에이전트가 지금 쓸 수 있는 모델(`orca agent models`). */
+    'models.list': { input: { agent: Agent }; output: { models: ModelOption[] } }
     /** 포커스된 워크스페이스의 Claude Code 과거 세션(최신순). */
     'sessions.list': { output: { sessions: SessionRow[] } }
     /** 세션을 복사(--fork-session)해 새 터미널 탭으로 연다. */
